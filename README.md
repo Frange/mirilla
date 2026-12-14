@@ -31,6 +31,10 @@ Con JDK 21 y el SDK de Android (crea `app/local.properties` con `sdk.dir=/ruta/a
 
     ./build.sh
 
+Para publicar esa versión en GitHub Releases (con los cambios ya subidos):
+
+    ./release.sh
+
 Deja `Mirilla.app` y `Mirilla-<versión>.apk` en la raíz. El APK va firmado con la clave de depuración.
 La app de Mac no está notarizada: la primera vez, clic derecho → Abrir.
 
