@@ -18,3 +18,5 @@ __pycache__/
 # Instaladores descargados
 *.msi
 Mirilla-*.zip
+
+.venv/
