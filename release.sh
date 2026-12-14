@@ -14,4 +14,5 @@ trap 'rm -rf "$TMP"' EXIT
 ZIP="$TMP/Mirilla-$VERSION-mac-intel.zip"
 ditto -c -k --keepParent Mirilla.app "$ZIP"
 gh release create "v$VERSION" "$APK" "$ZIP" --target "$(git rev-parse HEAD)" --title "Mirilla $VERSION" --notes "- Android: instala el APK (versión de pruebas; hay que permitir apps de origen desconocido).
-- Mac Intel: descomprime y abre Mirilla.app. Necesita VLC (versión Intel) instalado. En Apple Silicon harían falta Rosetta y VLC Intel (sin probar). La app no está firmada por Apple: si macOS la bloquea, Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente."
+- Mac Intel: descomprime y abre Mirilla.app. Necesita VLC (versión Intel) instalado. En Apple Silicon harían falta Rosetta y VLC Intel (sin probar). La app no está firmada por Apple: si macOS la bloquea, Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente.
+- Windows (64 bits): instala el .msi, o descomprime el portable y abre Mirilla.exe. Necesita VLC de 64 bits. No está firmada: si SmartScreen avisa, Más información → Ejecutar de todas formas. Se añade a la release unos minutos después de publicarla."

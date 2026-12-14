@@ -1,6 +1,6 @@
 # Mirilla
 
-Visor y mando local para cámaras IP wifi basadas en la plataforma Tuya, para **Android** y **macOS**
+Visor y mando local para cámaras IP wifi basadas en la plataforma Tuya, para **Android**, **macOS** y **Windows**
 (Kotlin Multiplatform + Compose). Habla con la cámara dentro de tu red, sin pasar por la nube.
 
 Proyecto personal, **no oficial**. Probado con una sola cámara (PTZ interior de 4 MP).
@@ -18,7 +18,7 @@ No reproduce las grabaciones de la tarjeta SD ni permite hablar por la cámara.
 ## Qué necesitas
 
 1. La cámara dada de alta en la app del fabricante y con **ONVIF activado** (ahí se pone la contraseña del vídeo).
-2. En el Mac, [VLC](https://www.videolan.org/) instalado.
+2. En Mac y Windows, [VLC](https://www.videolan.org/) instalado (en Windows, el de 64 bits).
 3. Para moverla y cambiar ajustes, su **Device ID** y **local key**:
    crea un proyecto Cloud en [platform.tuya.com](https://platform.tuya.com), vincula tu cuenta de la app y ejecuta
    `python3 tools/leer_tuya.py DEVICE_ID`. La clave queda en `tuya_local.json`, que no se sube al repositorio.
@@ -37,6 +37,10 @@ La app de Mac no está notarizada: si macOS la bloquea, Ajustes del Sistema → 
 Para publicar esa versión en GitHub Releases (con los cambios ya subidos):
 
     ./release.sh
+
+La app de Windows no se puede generar desde el Mac: al publicar la release, GitHub Actions
+(`.github/workflows/windows.yml`) la compila y añade el `.msi` y la versión portable.
+Para descargarlas a la raíz: `gh release download v<versión> -p "*windows*"`.
 
 ## Llavero en casa (opcional)
 
@@ -68,13 +72,13 @@ Esto es información general, no asesoramiento jurídico.
 
 ## Licencia y componentes
 
-El código es **GPL-3.0** (ver `LICENSE`), porque la versión de Mac usa [vlcj](https://github.com/caprica/vlcj), que es GPL-3.0.
+El código es **GPL-3.0** (ver `LICENSE`), porque las versiones de Mac y Windows usan [vlcj](https://github.com/caprica/vlcj), que es GPL-3.0.
 
 | Componente | Licencia |
 |---|---|
 | Kotlin, kotlinx, Compose Multiplatform, Material Icons | Apache 2.0 |
 | AndroidX Media3 (vídeo en Android) | Apache 2.0 |
 | multiplatform-settings | Apache 2.0 |
-| vlcj (vídeo en Mac) | GPL 3.0 |
+| vlcj (vídeo en Mac y Windows) | GPL 3.0 |
 | VLC / libVLC (se instala aparte) | LGPL 2.1+ / GPL 2+ |
-| Java incluido en la app de Mac | GPL 2.0 con excepción Classpath |
+| Java incluido en las apps de Mac y Windows | GPL 2.0 con excepción Classpath |

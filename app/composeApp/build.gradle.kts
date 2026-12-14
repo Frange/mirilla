@@ -92,6 +92,14 @@ compose.desktop {
             packageVersion = appVersion
             // las preferencias (java.prefs) y vlcj necesitan módulos que jlink no detecta solo
             includeAllModules = true
+            windows {
+                iconFile.set(project.file("icons/mirilla.ico"))
+                menu = true
+                shortcut = true
+                perUserInstall = true // se instala sin permisos de administrador
+                // fijo: así una versión nueva sustituye a la anterior
+                upgradeUuid = "6f1c9a52-3d0e-4b7a-9c55-2a8e4d1b7f30"
+            }
             macOS {
                 bundleID = "app.mirilla"
                 iconFile.set(project.file("icons/mirilla.icns"))
