@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -46,6 +47,7 @@ actual suspend fun sealConfig(config: CameraConfig, passphrase: String): ByteArr
     val plain = buildJsonObject {
         put("host", config.host); put("port", config.port); put("user", config.user)
         put("password", config.password); put("deviceId", config.deviceId); put("localKey", config.localKey)
+        put("appClock", ConfigStore.appClock) // la fecha de la cámara se apaga para todos los dispositivos
     }.toString().encodeToByteArray()
     val salt = random(16)
     val iv = random(12)
@@ -61,10 +63,13 @@ actual suspend fun openConfig(data: ByteArray, passphrase: String): CameraConfig
         require(box.text("app") == "mirilla")
         val plain = cipher(Cipher.DECRYPT_MODE, passphrase, box.bytes("salt"), box.bytes("iv")).doFinal(box.bytes("data"))
         val c = Json.parseToJsonElement(plain.decodeToString()).jsonObject
-        CameraConfig(
+        val config = CameraConfig(
             c.text("host"), c.getValue("port").jsonPrimitive.int, c.text("user"),
             c.text("password"), c.text("deviceId"), c.text("localKey"),
         )
+        // las copias anteriores no lo llevan
+        c["appClock"]?.let { ConfigStore.appClock = it.jsonPrimitive.boolean }
+        config
     } catch (e: AEADBadTagException) {
         throw IOException("La frase de cifrado no es correcta")
     } catch (e: Exception) {

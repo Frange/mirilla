@@ -61,14 +61,8 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
     }
 
     fun import(data: ByteArray) = run {
-        val config = openConfig(data, passphrase)
-        host = config.host
-        port = config.port.toString()
-        user = config.user
-        password = config.password
-        deviceId = config.deviceId
-        localKey = config.localKey
-        message = "Claves importadas. Pulsa Guardar."
+        // Trae todo lo necesario: se guarda y se conecta sin más pasos
+        onSave(openConfig(data, passphrase))
     }
 
     val files = rememberFileActions(onOpened = { import(it) }, onMessage = { message = it })
@@ -101,7 +95,7 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
 
             HorizontalDivider()
             Text("Copiar a otro dispositivo", style = MaterialTheme.typography.titleMedium)
-            Text("Las claves salen cifradas. Usa la misma frase al importarlas.", style = MaterialTheme.typography.bodySmall)
+            Text("Se copia toda la conexión, cifrada: IP, usuario, contraseña y claves. Al importar con la misma frase, se conecta directamente.", style = MaterialTheme.typography.bodySmall)
             field(passphrase, { passphrase = it }, "Frase de cifrado (mínimo 8 caracteres)", secret = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = canShare, onClick = { run { files.save(sealConfig(current(), passphrase)) } }) {
