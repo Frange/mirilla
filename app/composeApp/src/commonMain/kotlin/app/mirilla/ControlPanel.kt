@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -54,7 +59,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 
 /** Un botón de la rejilla. [help] se muestra debajo al pulsarlo. */
@@ -74,12 +78,13 @@ fun ControlPanel(
     modifier: Modifier,
 ) {
     var help by remember { mutableStateOf("") }
-    Column(modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (controller == null) {
             Text("Para mover la cámara y cambiar sus ajustes, rellena el Device ID y la local key en Ajustes.", Modifier.padding(8.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
-            TileGrid(tiles(controller, appClock, onAppClock) { help = it }, Modifier.weight(1f).fillMaxWidth())
+            TileGrid(tiles(controller, appClock, onAppClock) { help = it }, Modifier.fillMaxWidth())
             val error = controller.status
             Text(
                 error.ifEmpty { help.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" } },
@@ -148,18 +153,16 @@ private fun tiles(
     })
 }
 
-/** Reparte los botones en el espacio disponible, sin desplazamiento. */
+/** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable
 private fun TileGrid(tiles: List<Tile>, modifier: Modifier) {
     BoxWithConstraints(modifier) {
         val columns = (maxWidth / 80.dp).toInt().coerceIn(3, 8)
-        val rows = (tiles.size + columns - 1) / columns
-        if (rows == 0) return@BoxWithConstraints
-        val iconSize = min(maxWidth / columns * 0.5f, maxHeight / rows * 0.42f).coerceIn(18.dp, 44.dp)
-        Column(Modifier.fillMaxWidth().fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             tiles.chunked(columns).forEach { row ->
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { tile -> TileButton(tile, iconSize, Modifier.weight(1f).fillMaxHeight()) }
+                // Toda la fila toma la altura del botón más alto (letra grande del sistema)
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { tile -> TileButton(tile, Modifier.weight(1f).fillMaxHeight().heightIn(min = 96.dp)) }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -168,18 +171,19 @@ private fun TileGrid(tiles: List<Tile>, modifier: Modifier) {
 }
 
 @Composable
-private fun TileButton(tile: Tile, iconSize: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+private fun TileButton(tile: Tile, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val content = if (tile.active) colors.onPrimary else colors.onSurface
     Column(
         modifier.clip(RoundedCornerShape(12.dp))
             .background(if (tile.active) colors.primary else colors.surfaceVariant)
             .clickable(onClick = tile.onClick)
-            .padding(2.dp),
+            .padding(horizontal = 3.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(tile.icon, contentDescription = null, Modifier.size(iconSize), tint = content)
+        Icon(tile.icon, contentDescription = null, Modifier.size(40.dp), tint = content)
+        Spacer(Modifier.height(4.dp))
         Text(
             tile.label, color = content, fontSize = 11.sp, lineHeight = 13.sp,
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
