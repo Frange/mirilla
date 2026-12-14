@@ -1,0 +1,76 @@
+# Mirilla
+
+Visor y mando local para cámaras IP wifi basadas en la plataforma Tuya, para **Android** y **macOS**
+(Kotlin Multiplatform + Compose). Habla con la cámara dentro de tu red, sin pasar por la nube.
+
+Proyecto personal, **no oficial**. Probado con una sola cámara (PTZ interior de 4 MP).
+
+## Qué hace
+
+- Vídeo en directo (RTSP), con sonido que se puede silenciar y reconexión automática.
+- Mover la cámara: cruceta o arrastrando sobre el vídeo.
+- Modo privacidad, visión nocturna, antiparpadeo, detección y seguimiento, sensibilidad, sirena, volumen, etc.
+- Fecha y hora abajo a la derecha.
+- Exportar e importar las claves cifradas, por fichero o a través de un servidor de casa.
+
+No reproduce las grabaciones de la tarjeta SD ni permite hablar por la cámara.
+
+## Qué necesitas
+
+1. La cámara dada de alta en la app del fabricante y con **ONVIF activado** (ahí se pone la contraseña del vídeo).
+2. En el Mac, [VLC](https://www.videolan.org/) instalado.
+3. Para moverla y cambiar ajustes, su **Device ID** y **local key**:
+   crea un proyecto Cloud en [platform.tuya.com](https://platform.tuya.com), vincula tu cuenta de la app y ejecuta
+   `python3 tools/leer_tuya.py DEVICE_ID`. La clave queda en `tuya_local.json`, que no se sube al repositorio.
+
+La local key cambia si vuelves a emparejar la cámara.
+
+## Compilar
+
+Con JDK 21 y el SDK de Android (crea `app/local.properties` con `sdk.dir=/ruta/al/sdk`):
+
+    ./build.sh
+
+Deja `Mirilla.app` y `Mirilla-<versión>.apk` en la raíz. El APK va firmado con la clave de depuración.
+La app de Mac no está notarizada: la primera vez, clic derecho → Abrir.
+
+## Llavero en casa (opcional)
+
+    bash llavero/instalar.sh usuario@ip-de-tu-raspberry
+
+Un servicio mínimo que guarda la copia **ya cifrada** de las claves. Cualquiera en tu red puede
+descargarla o sustituirla, así que usa una frase larga. No lo expongas a internet.
+
+## Si no se activa o no conecta
+
+- Si la cámara se empareja usando los datos del móvil pero no en casa, revisa el **DNS que reparte tu router**.
+- `tools/buscar_camaras.py`, `tools/diagnostico.sh` y `tools/probar_rtsp.py` ayudan a localizarla y a encontrar la ruta del vídeo.
+
+## Aviso legal
+
+Esto es información general, no asesoramiento jurídico.
+
+- **Sin afiliación.** Mirilla no está hecha, respaldada ni revisada por Tuya, Moes ni ningún fabricante.
+  Sus nombres y marcas pertenecen a sus dueños y se citan solo para indicar compatibilidad.
+- **Cómo se comunica.** El vídeo usa RTSP, un estándar. El control usa una implementación propia del
+  protocolo local de Tuya, que no publica Tuya como especificación abierta: se basa en lo documentado por
+  la comunidad, en particular [tinytuya](https://github.com/jasonacox/tinytuya). Solo se usa contra
+  dispositivos propios y con sus propias claves, con fines de interoperabilidad. No modifica el firmware.
+  Revisa las condiciones de tu cuenta de Tuya y del fabricante; un cambio de firmware puede romper el control.
+- **Videovigilancia.** El uso puramente doméstico queda fuera del RGPD, pero no si la cámara enfoca la vía
+  pública, zonas comunes o propiedades ajenas. Avisa a quien pueda ser grabado (invitados, personal de la casa)
+  y no grabes conversaciones en las que no participas: en España puede ser delito.
+- **Sin garantía.** No la uses como único sistema de seguridad.
+
+## Licencia y componentes
+
+El código es **GPL-3.0** (ver `LICENSE`), porque la versión de Mac usa [vlcj](https://github.com/caprica/vlcj), que es GPL-3.0.
+
+| Componente | Licencia |
+|---|---|
+| Kotlin, kotlinx, Compose Multiplatform, Material Icons | Apache 2.0 |
+| AndroidX Media3 (vídeo en Android) | Apache 2.0 |
+| multiplatform-settings | Apache 2.0 |
+| vlcj (vídeo en Mac) | GPL 3.0 |
+| VLC / libVLC (se instala aparte) | LGPL 2.1+ / GPL 2+ |
+| Java incluido en la app de Mac | GPL 2.0 con excepción Classpath |

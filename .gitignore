@@ -1,0 +1,16 @@
+# Claves: nunca al repositorio
+tuya_local.json
+*.mirilla
+local.properties
+
+# Compilados
+*.app
+*.apk
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+__pycache__/
+.DS_Store
+.claude/

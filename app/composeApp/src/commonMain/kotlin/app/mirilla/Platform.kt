@@ -1,0 +1,24 @@
+package app.mirilla
+
+import androidx.compose.runtime.Composable
+
+/** Fecha y hora actuales, listas para pintar. */
+expect fun currentDateTime(): String
+
+/** Cifra la configuración con una frase para guardarla o enviarla. */
+expect suspend fun sealConfig(config: CameraConfig, passphrase: String): ByteArray
+
+/** Lanza una excepción si la frase no es la correcta o el fichero no es válido. */
+expect suspend fun openConfig(data: ByteArray, passphrase: String): CameraConfig
+
+expect suspend fun uploadToServer(server: String, data: ByteArray)
+
+expect suspend fun downloadFromServer(server: String): ByteArray
+
+class FileActions(val save: (ByteArray) -> Unit, val open: () -> Unit)
+
+/** Diálogos del sistema para guardar y abrir el fichero de claves. */
+@Composable
+expect fun rememberFileActions(onOpened: (ByteArray) -> Unit, onMessage: (String) -> Unit): FileActions
+
+const val KEY_FILE_NAME = "claves.mirilla"

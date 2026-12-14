@@ -1,0 +1,86 @@
+package app.mirilla
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.russhwolf.settings.Settings
+
+data class CameraConfig(
+    val host: String = "",
+    val port: Int = 8554,
+    val user: String = "admin",
+    val password: String = "",
+    val deviceId: String = "",
+    val localKey: String = "",
+) {
+    val canControl get() = deviceId.isNotBlank() && localKey.length == 16
+}
+
+/** Rutas RTSP de la cámara. /stream0 es la principal; /stream1 suele ser la de baja calidad. */
+enum class Quality(val label: String, val path: String) {
+    HD("HD", "/stream0"),
+    SD("SD", "/stream1"),
+}
+
+fun CameraConfig.rtspUrl(quality: Quality, withCredentials: Boolean): String {
+    val credentials = if (withCredentials && user.isNotEmpty()) "${percentEncode(user)}:${percentEncode(password)}@" else ""
+    return "rtsp://$credentials$host:$port${quality.path}"
+}
+
+private fun percentEncode(text: String): String = buildString {
+    for (byte in text.encodeToByteArray()) {
+        val c = byte.toInt().toChar()
+        if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-._~") append(c)
+        else append('%').append((byte.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0'))
+    }
+}
+
+object ConfigStore {
+    private val settings by lazy { Settings() }
+
+    fun load() = CameraConfig(
+        host = settings.getString("host", ""),
+        port = settings.getInt("port", 8554),
+        user = settings.getString("user", "admin"),
+        password = settings.getString("password", ""),
+        deviceId = settings.getString("deviceId", ""),
+        localKey = settings.getString("localKey", ""),
+    )
+
+    fun save(config: CameraConfig) {
+        settings.putString("host", config.host)
+        settings.putInt("port", config.port)
+        settings.putString("user", config.user)
+        settings.putString("password", config.password)
+        settings.putString("deviceId", config.deviceId)
+        settings.putString("localKey", config.localKey)
+    }
+
+    /** Preferencias de la interfaz: no forman parte de las claves que se exportan. */
+    var muted: Boolean
+        get() = settings.getBoolean("muted", false)
+        set(value) = settings.putBoolean("muted", value)
+
+    var appClock: Boolean
+        get() = settings.getBoolean("appClock", false)
+        set(value) = settings.putBoolean("appClock", value)
+
+    var server: String
+        get() = settings.getString("server", "")
+        set(value) = settings.putString("server", value)
+}
+
+sealed interface VideoState {
+    data object Connecting : VideoState
+    data object Playing : VideoState
+    data class Failed(val message: String) : VideoState
+}
+
+@Composable
+expect fun VideoPlayer(
+    config: CameraConfig,
+    quality: Quality,
+    muted: Boolean,
+    modifier: Modifier,
+    onState: (VideoState) -> Unit,
+    onAspect: (Float) -> Unit,
+)

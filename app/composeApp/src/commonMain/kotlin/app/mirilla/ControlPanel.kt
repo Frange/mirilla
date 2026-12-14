@@ -1,0 +1,225 @@
+package app.mirilla
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.ElectricBolt
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+
+/** Un botón de la rejilla. [help] se muestra debajo al pulsarlo. */
+private class Tile(
+    val icon: ImageVector,
+    val label: String,
+    val active: Boolean,
+    val help: String,
+    val onClick: () -> Unit,
+)
+
+@Composable
+fun ControlPanel(
+    controller: CameraController?,
+    appClock: Boolean,
+    onAppClock: (Boolean) -> Unit,
+    modifier: Modifier,
+) {
+    var help by remember { mutableStateOf("") }
+    Column(modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (controller == null) {
+            Text("Para mover la cámara y cambiar sus ajustes, rellena el Device ID y la local key en Ajustes.", Modifier.padding(8.dp))
+        } else {
+            PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
+            TileGrid(tiles(controller, appClock, onAppClock) { help = it }, Modifier.weight(1f).fillMaxWidth())
+            val error = controller.status
+            Text(
+                error.ifEmpty { help.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" } },
+                color = if (error.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
+            )
+        }
+        Text("Mirilla $APP_VERSION", style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** Solo aparecen las funciones que la cámara ha devuelto. */
+private fun tiles(
+    controller: CameraController,
+    appClock: Boolean,
+    onAppClock: (Boolean) -> Unit,
+    showHelp: (String) -> Unit,
+): List<Tile> = buildList {
+    val values = controller.values
+
+    fun toggle(dp: Int, icon: ImageVector, label: String, help: String) {
+        val on = values[dp] as? Boolean ?: return
+        add(Tile(icon, label, on, help) {
+            showHelp(help)
+            controller.write(dp, !on)
+        })
+    }
+
+    /** Cada pulsación pasa a la opción siguiente. */
+    fun cycle(dp: Int, icon: ImageVector, label: String, help: String, options: List<String>, activeFrom: Int = 1) {
+        val index = values[dp]?.toString()?.toIntOrNull() ?: return
+        add(Tile(icon, "$label: ${options.getOrElse(index) { "?" }}", index >= activeFrom, help) {
+            showHelp(help)
+            controller.write(dp, "${(index + 1) % options.size}")
+        })
+    }
+
+    toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
+    cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
+    toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
+    toggle(Dp.TRACKING, Icons.Filled.MyLocation, "Seguir movimiento", "La cámara gira detrás de lo que se mueve")
+
+    toggle(Dp.PEOPLE_FILTER, Icons.Filled.Person, "Solo personas", "Avisa solo de personas: ignora mascotas, sombras y cambios de luz")
+    cycle(Dp.MOTION_SENSITIVITY, Icons.Filled.Speed, "Sensib.", "Sensibilidad al movimiento", listOf("baja", "media", "alta"))
+    toggle(Dp.SOUND_DETECTION, Icons.Filled.GraphicEq, "Detectar sonido", "Avisa cuando oye un ruido")
+    cycle(Dp.SOUND_SENSITIVITY, Icons.Filled.Tune, "Oído", "Sensibilidad al sonido", listOf("bajo", "alto"))
+
+    toggle(Dp.ALARM, Icons.Filled.NotificationsActive, "Sirena", "Hace sonar la alarma en la cámara")
+    (values[Dp.VOLUME] as? Int)?.let { volume ->
+        val help = "Volumen del altavoz de la cámara, de 1 a 10"
+        add(Tile(Icons.Filled.VolumeUp, "Altavoz: $volume", false, help) {
+            showHelp(help)
+            controller.write(Dp.VOLUME, if (volume >= 10) 2 else minOf(volume + 2, 10))
+        })
+    }
+    toggle(Dp.RECORD, Icons.Filled.FiberManualRecord, "Grabar en SD", "Graba en la tarjeta de la cámara")
+    toggle(Dp.INDICATOR, Icons.Filled.Lightbulb, "Piloto", "La lucecita del frontal")
+
+    cycle(Dp.ANTI_FLICKER, Icons.Filled.ElectricBolt, "Parpadeo", "Antiparpadeo de luces: en España, 50 Hz", listOf("no", "50 Hz", "60 Hz"))
+    toggle(Dp.WDR, Icons.Filled.WbSunny, "Contraluz", "Compensa zonas muy claras y muy oscuras (WDR)")
+    toggle(Dp.FLIP, Icons.Filled.Flip, "Voltear", "Da la vuelta a la imagen, para cuando cuelga del revés")
+    add(Tile(Icons.Filled.Schedule, "Fecha abajo", appClock, "Fecha abajo a la derecha, en lugar de la que pinta la cámara") {
+        showHelp("Fecha abajo a la derecha, en lugar de la que pinta la cámara")
+        onAppClock(!appClock)
+        controller.write(Dp.OSD, appClock)
+    })
+}
+
+/** Reparte los botones en el espacio disponible, sin desplazamiento. */
+@Composable
+private fun TileGrid(tiles: List<Tile>, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val columns = (maxWidth / 80.dp).toInt().coerceIn(3, 8)
+        val rows = (tiles.size + columns - 1) / columns
+        if (rows == 0) return@BoxWithConstraints
+        val iconSize = min(maxWidth / columns * 0.5f, maxHeight / rows * 0.42f).coerceIn(18.dp, 44.dp)
+        Column(Modifier.fillMaxWidth().fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            tiles.chunked(columns).forEach { row ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { tile -> TileButton(tile, iconSize, Modifier.weight(1f).fillMaxHeight()) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TileButton(tile: Tile, iconSize: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val content = if (tile.active) colors.onPrimary else colors.onSurface
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (tile.active) colors.primary else colors.surfaceVariant)
+            .clickable(onClick = tile.onClick)
+            .padding(2.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(tile.icon, contentDescription = null, Modifier.size(iconSize), tint = content)
+        Text(
+            tile.label, color = content, fontSize = 11.sp, lineHeight = 13.sp,
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Cruceta compacta: la cámara se mueve mientras se mantiene pulsada. En el centro, actualizar. */
+@Composable
+private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onRefresh: () -> Unit) {
+    @Composable
+    fun arrow(icon: ImageVector, label: String, direction: String) {
+        val move by rememberUpdatedState(onMove)
+        val stop by rememberUpdatedState(onStop)
+        Box(
+            Modifier.size(44.dp)
+                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                .pointerInput(direction) {
+                    detectTapGestures(onPress = {
+                        move(direction)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            stop()
+                        }
+                    })
+                },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = label, Modifier.size(32.dp)) }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        arrow(Icons.Filled.KeyboardArrowUp, "Arriba", "0")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            arrow(Icons.Filled.KeyboardArrowLeft, "Izquierda", "6")
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onRefresh), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Actualizar estado")
+            }
+            arrow(Icons.Filled.KeyboardArrowRight, "Derecha", "2")
+        }
+        arrow(Icons.Filled.KeyboardArrowDown, "Abajo", "4")
+    }
+}
