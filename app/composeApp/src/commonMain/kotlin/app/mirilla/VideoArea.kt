@@ -2,6 +2,7 @@ package app.mirilla
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +42,7 @@ fun VideoArea(
     showClock: Boolean,
     controller: CameraController?,
     onBroken: (Boolean) -> Unit,
+    onDoubleTap: () -> Unit,
     modifier: Modifier,
 ) {
     // Se mantiene durante los reintentos, hasta que el vídeo vuelve a verse
@@ -99,7 +102,11 @@ fun VideoArea(
             else -> "Conectando…"
         }
         if (message != null) Text(message, color = Color.White, modifier = Modifier.padding(24.dp))
-        if (controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.matchParentSize())
+        // Capa por encima del vídeo: recoge el doble toque y, si se puede mover la cámara, el arrastre
+        val doubleTap by rememberUpdatedState(onDoubleTap)
+        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }) }) {
+            if (controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.fillMaxSize())
+        }
     }
 }
 

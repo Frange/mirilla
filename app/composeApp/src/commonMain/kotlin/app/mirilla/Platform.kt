@@ -15,6 +15,10 @@ expect suspend fun uploadToServer(server: String, data: ByteArray)
 
 expect suspend fun downloadFromServer(server: String): ByteArray
 
+/** Oculta lo que el sistema pone alrededor. [onExit] se llama si se sale con Atrás o Escape. */
+@Composable
+expect fun Fullscreen(active: Boolean, onExit: () -> Unit)
+
 /** Avisos de movimiento con la app cerrada. */
 class Alerts(val enabled: Boolean, val toggle: () -> Unit)
 

@@ -1,16 +1,15 @@
 package app.mirilla
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.Refresh
@@ -44,15 +43,17 @@ fun App() {
             var config by remember { mutableStateOf(ConfigStore.load()) }
             var editing by remember { mutableStateOf(config.host.isBlank()) }
             if (editing) {
-                SettingsScreen(
-                    initial = config,
-                    onCancel = if (config.host.isBlank()) null else ({ editing = false }),
-                    onSave = {
-                        ConfigStore.save(it)
-                        config = it
-                        editing = false
-                    },
-                )
+                Box(Modifier.safeDrawingPadding()) {
+                    SettingsScreen(
+                        initial = config,
+                        onCancel = if (config.host.isBlank()) null else ({ editing = false }),
+                        onSave = {
+                            ConfigStore.save(it)
+                            config = it
+                            editing = false
+                        },
+                    )
+                }
             } else {
                 LiveScreen(config, onSettings = { editing = true })
             }
@@ -61,9 +62,10 @@ fun App() {
 }
 
 @Composable
-private fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
+internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     var quality by remember { mutableStateOf(Quality.HD) }
     var reconnect by remember { mutableIntStateOf(0) }
+    var fullscreen by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(ConfigStore.muted) }
     var appClock by remember { mutableStateOf(ConfigStore.appClock) }
     val scope = rememberCoroutineScope()
@@ -87,7 +89,10 @@ private fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     val alerts = rememberAlerts { notice = it }
 
     val video: @Composable (Modifier) -> Unit = { modifier ->
-        VideoArea(config, quality, reconnect, muted, appClock, controller, { videoBroken = it }, modifier)
+        VideoArea(
+            config, quality, reconnect, muted, appClock, controller, { videoBroken = it },
+            onDoubleTap = { fullscreen = !fullscreen }, modifier,
+        )
     }
     val panel: @Composable (Modifier) -> Unit = { modifier ->
         ControlPanel(
@@ -97,20 +102,8 @@ private fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            if (maxWidth > 800.dp) {
-                Row(Modifier.fillMaxSize()) {
-                    video(Modifier.weight(1f).fillMaxHeight())
-                    panel(Modifier.width(360.dp).fillMaxHeight())
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    video(Modifier.weight(0.8f).fillMaxWidth())
-                    panel(Modifier.weight(1.2f).fillMaxWidth())
-                }
-            }
-        }
+    Fullscreen(fullscreen, onExit = { fullscreen = false })
+    val bar: @Composable () -> Unit = {
         Row(
             Modifier.fillMaxWidth().padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -124,6 +117,13 @@ private fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
             BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
         }
     }
+    LiveLayout(
+        fullscreen,
+        video = { video(Modifier.fillMaxSize()) },
+        panel = { panel(Modifier.fillMaxSize()) },
+        bar = bar,
+        modifier = if (fullscreen) Modifier else Modifier.safeDrawingPadding(),
+    )
 }
 
 @Composable

@@ -25,6 +25,12 @@ No reproduce las grabaciones de la tarjeta SD ni permite hablar por la cámara.
 
 La local key cambia si vuelves a emparejar la cámara.
 
+## Pantalla
+
+Con el dispositivo apaisado (y en el ordenador) el panel va a la derecha; en vertical, debajo del
+vídeo. Doble toque o doble clic sobre el vídeo: pantalla completa. Para salir, otra vez lo mismo,
+Atrás en Android o Escape en el ordenador.
+
 ## Avisos de movimiento (solo Android)
 
 El botón **Avisos al móvil** deja un servicio escuchando la cámara y notifica el movimiento (o el

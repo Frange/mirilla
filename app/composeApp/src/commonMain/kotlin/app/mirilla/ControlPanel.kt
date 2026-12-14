@@ -97,7 +97,7 @@ fun ControlPanel(
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
             TileGrid(tiles(controller, appClock, onAppClock, alerts) { help = it }, Modifier.fillMaxWidth())
             Text(
-                notice.ifEmpty { help }.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" },
+                notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
             )
