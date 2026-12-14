@@ -28,6 +28,8 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
+const val CONNECTION_ERROR = "No se puede conectar con la cámara.\nRevisa los ajustes."
+
 /** El vídeo, con reconexión automática, reloj y movimiento al arrastrar. */
 @Composable
 fun VideoArea(
@@ -37,8 +39,11 @@ fun VideoArea(
     muted: Boolean,
     showClock: Boolean,
     controller: CameraController?,
+    onBroken: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
+    // Se mantiene durante los reintentos, hasta que el vídeo vuelve a verse
+    var broken by remember(config) { mutableStateOf(false) }
     var state by remember { mutableStateOf<VideoState>(VideoState.Connecting) }
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
     var retry by remember { mutableIntStateOf(0) }
@@ -59,7 +64,15 @@ fun VideoArea(
         }
     }
     LaunchedEffect(state, retry) {
+        if (state == VideoState.Playing) {
+            broken = false
+            onBroken(false)
+        }
         if (state is VideoState.Failed) {
+            if (!privacy) {
+                broken = true
+                onBroken(true)
+            }
             delay(5000)
             state = VideoState.Connecting
             retry++
@@ -81,14 +94,12 @@ fun VideoArea(
         val message = when {
             privacy -> "Modo privacidad activado"
             !visible -> "Volviendo del modo privacidad…"
-            else -> when (val s = state) {
-                VideoState.Playing -> null
-                VideoState.Connecting -> "Conectando con ${config.host}…"
-                is VideoState.Failed -> "No se pudo abrir el vídeo: ${s.message}\nSe reintenta en unos segundos."
-            }
+            broken -> CONNECTION_ERROR
+            state == VideoState.Playing -> null
+            else -> "Conectando…"
         }
         if (message != null) Text(message, color = Color.White, modifier = Modifier.padding(24.dp))
-        if (controller != null && !privacy) DragToMove(controller, Modifier.matchParentSize())
+        if (controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.matchParentSize())
     }
 }
 

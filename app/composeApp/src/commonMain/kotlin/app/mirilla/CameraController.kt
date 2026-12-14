@@ -11,18 +11,44 @@ import kotlinx.coroutines.launch
 class CameraController(private val control: CameraControl, private val scope: CoroutineScope) {
     var values by mutableStateOf(emptyMap<Int, Any>())
         private set
-    var status by mutableStateOf("Leyendo la cámara…")
+    /** null mientras se intenta por primera vez; false si no responde. */
+    var connected by mutableStateOf<Boolean?>(null)
         private set
 
     private var moving: String? = null
 
     val privacy get() = values[Dp.PRIVACY] == true
 
-    fun refresh() = run { values = control.read() }
+    /** Lee el estado; de su resultado depende que se muestren los botones. */
+    suspend fun sync() {
+        if (moving != null) return
+        connected = try {
+            values = control.read()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
 
-    fun write(dp: Int, value: Any) = run {
-        control.write(dp, value)
-        values = values + (dp to value)
+    fun refresh() {
+        scope.launch { sync() }
+    }
+
+    // Las órdenes se lanzan en orden y el control las atiende de una en una
+    fun write(dp: Int, value: Any) {
+        scope.launch {
+            try {
+                control.write(dp, value)
+                values = values + (dp to value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Un fallo suelto no esconde los botones: se comprueba si la cámara sigue ahí
+                sync()
+            }
+        }
     }
 
     /** Empieza a mover en una dirección ("0" arriba, y de 45 en 45 grados en sentido horario). */
@@ -36,19 +62,5 @@ class CameraController(private val control: CameraControl, private val scope: Co
         if (moving == null) return
         moving = null
         write(Dp.PTZ_STOP, true)
-    }
-
-    // Las órdenes se lanzan en orden y el control las atiende de una en una
-    private fun run(action: suspend () -> Unit) {
-        scope.launch {
-            try {
-                action()
-                status = ""
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                status = "Error de control: ${e.message ?: e::class.simpleName}"
-            }
-        }
     }
 }

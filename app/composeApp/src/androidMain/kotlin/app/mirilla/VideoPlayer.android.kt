@@ -41,6 +41,7 @@ actual fun VideoPlayer(
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) currentOnState(VideoState.Playing)
+                    if (playbackState == Player.STATE_ENDED) currentOnState(VideoState.Failed("vídeo cortado"))
                     if (playbackState == Player.STATE_BUFFERING) currentOnState(VideoState.Connecting)
                 }
 

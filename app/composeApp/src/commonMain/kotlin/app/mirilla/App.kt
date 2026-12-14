@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 @Composable
 fun App() {
@@ -69,13 +70,24 @@ private fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     val controller = remember(config) {
         if (config.canControl) CameraController(createCameraControl(config.host, config.deviceId, config.localKey), scope) else null
     }
-    LaunchedEffect(controller) { controller?.refresh() }
+    var videoBroken by remember(config) { mutableStateOf(false) }
+    // Se comprueba la cámara cada poco, para esconder o recuperar los botones solos
+    LaunchedEffect(controller) {
+        if (controller == null) return@LaunchedEffect
+        var lost = false
+        while (true) {
+            controller.sync()
+            if (controller.connected == true && lost) reconnect++  // ha vuelto: se reabre el vídeo
+            lost = controller.connected == false
+            delay(if (lost) 4_000 else 10_000)
+        }
+    }
 
     val video: @Composable (Modifier) -> Unit = { modifier ->
-        VideoArea(config, quality, reconnect, muted, appClock, controller, modifier)
+        VideoArea(config, quality, reconnect, muted, appClock, controller, { videoBroken = it }, modifier)
     }
     val panel: @Composable (Modifier) -> Unit = { modifier ->
-        ControlPanel(controller, appClock, onAppClock = { appClock = it; ConfigStore.appClock = it }, modifier)
+        ControlPanel(controller, videoBroken, appClock, onAppClock = { appClock = it; ConfigStore.appClock = it }, modifier)
     }
 
     Column(Modifier.fillMaxSize()) {

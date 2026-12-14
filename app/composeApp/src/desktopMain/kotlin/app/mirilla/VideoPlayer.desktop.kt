@@ -78,6 +78,7 @@ actual fun VideoPlayer(
                 mediaPlayer.submit { mediaPlayer.audio().setVolume(if (currentMuted) 0 else 100) }
                 currentOnState(VideoState.Playing)
             }
+            override fun finished(mediaPlayer: MediaPlayer) = currentOnState(VideoState.Failed("vídeo cortado"))
             override fun error(mediaPlayer: MediaPlayer) =
                 currentOnState(VideoState.Failed("revisa la IP, el usuario y la contraseña"))
         })

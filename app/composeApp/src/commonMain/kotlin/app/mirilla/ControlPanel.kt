@@ -73,6 +73,7 @@ private class Tile(
 @Composable
 fun ControlPanel(
     controller: CameraController?,
+    videoBroken: Boolean,
     appClock: Boolean,
     onAppClock: (Boolean) -> Unit,
     modifier: Modifier,
@@ -82,13 +83,19 @@ fun ControlPanel(
         modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (controller == null) {
             Text("Para mover la cámara y cambiar sus ajustes, rellena el Device ID y la local key en Ajustes.", Modifier.padding(8.dp))
+        } else if (controller.connected == false || (videoBroken && !controller.privacy)) {
+            Text(
+                CONNECTION_ERROR, Modifier.padding(vertical = 32.dp),
+                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            )
+        } else if (controller.connected == null) {
+            Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
             TileGrid(tiles(controller, appClock, onAppClock) { help = it }, Modifier.fillMaxWidth())
-            val error = controller.status
             Text(
-                error.ifEmpty { help.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" } },
-                color = if (error.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                help.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
             )
         }
