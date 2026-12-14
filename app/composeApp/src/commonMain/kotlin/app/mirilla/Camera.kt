@@ -64,6 +64,10 @@ object ConfigStore {
         get() = settings.getBoolean("appClock", false)
         set(value) = settings.putBoolean("appClock", value)
 
+    var alerts: Boolean
+        get() = settings.getBoolean("alerts", false)
+        set(value) = settings.putBoolean("alerts", value)
+
     var server: String
         get() = settings.getString("server", "")
         set(value) = settings.putString("server", value)

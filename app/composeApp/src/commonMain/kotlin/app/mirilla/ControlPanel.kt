@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
@@ -76,6 +77,8 @@ fun ControlPanel(
     videoBroken: Boolean,
     appClock: Boolean,
     onAppClock: (Boolean) -> Unit,
+    alerts: Alerts?,
+    notice: String,
     modifier: Modifier,
 ) {
     var help by remember { mutableStateOf("") }
@@ -92,9 +95,9 @@ fun ControlPanel(
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
-            TileGrid(tiles(controller, appClock, onAppClock) { help = it }, Modifier.fillMaxWidth())
+            TileGrid(tiles(controller, appClock, onAppClock, alerts) { help = it }, Modifier.fillMaxWidth())
             Text(
-                help.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" },
+                notice.ifEmpty { help }.ifEmpty { "Arrastra sobre el vídeo para mover la cámara" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
             )
@@ -108,6 +111,7 @@ private fun tiles(
     controller: CameraController,
     appClock: Boolean,
     onAppClock: (Boolean) -> Unit,
+    alerts: Alerts?,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
     val values = controller.values
@@ -132,6 +136,15 @@ private fun tiles(
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
     toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
+    if (alerts != null) {
+        val help = "Notificación en este móvil al haber movimiento, estando en el wifi de casa"
+        add(Tile(Icons.Filled.PhoneAndroid, "Avisos al móvil", alerts.enabled, help) {
+            showHelp(help)
+            // sin detección en la cámara no habría nada que avisar
+            if (!alerts.enabled && values[Dp.MOTION_DETECTION] == false) controller.write(Dp.MOTION_DETECTION, true)
+            alerts.toggle()
+        })
+    }
     toggle(Dp.TRACKING, Icons.Filled.MyLocation, "Seguir movimiento", "La cámara gira detrás de lo que se mueve")
 
     toggle(Dp.PEOPLE_FILTER, Icons.Filled.Person, "Solo personas", "Avisa solo de personas: ignora mascotas, sombras y cambios de luz")

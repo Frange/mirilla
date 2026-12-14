@@ -1,6 +1,8 @@
 package app.mirilla
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,6 +34,7 @@ private const val SESSION_RESPONSE = 4
 private const val SESSION_FINISH = 5
 private const val CONTROL = 7
 private const val STATUS = 8
+private const val HEART_BEAT = 9
 private const val DP_QUERY = 10
 private const val CONTROL_NEW = 13
 private const val DP_QUERY_NEW = 16
@@ -60,6 +63,35 @@ class TuyaControl(
 
     override suspend fun write(dp: Int, value: Any) {
         perform { it.set(dp, value) }
+    }
+
+    /**
+     * Deja una conexión abierta y entrega los avisos que la cámara envía por su cuenta.
+     * Solo vuelve con una excepción (conexión perdida o corrutina cancelada).
+     */
+    suspend fun listen(onConnected: () -> Unit, onPush: (Map<Int, Any>) -> Unit): Unit = withContext(Dispatchers.IO) {
+        read() // averigua la versión del protocolo
+        Session(version!!).use { session ->
+            session.query()
+            onConnected()
+            var lastReceived = System.currentTimeMillis()
+            var lastBeat = lastReceived
+            while (true) {
+                ensureActive()
+                if (session.hasData()) {
+                    session.nextPush()?.let(onPush)
+                    lastReceived = System.currentTimeMillis()
+                } else {
+                    delay(250)
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastBeat > 9_000) {
+                    session.heartbeat()
+                    lastBeat = now
+                }
+                if (now - lastReceived > 30_000) throw IOException("la cámara ha dejado de contestar")
+            }
+        }
     }
 
     private suspend fun <T> perform(action: (Session) -> T): T = mutex.withLock {
@@ -101,6 +133,21 @@ class TuyaControl(
         }
 
         override fun close() = socket.close()
+
+        fun hasData() = input.available() > 0
+
+        /** Los valores de un aviso de estado, o null si el mensaje es de otro tipo. */
+        fun nextPush(): Map<Int, Any>? {
+            val message = receive()
+            return if (message.command == STATUS) dps(message.payload) else null
+        }
+
+        fun heartbeat() {
+            val body = if (protocol == "3.3") {
+                buildJsonObject { put("gwId", deviceId); put("devId", deviceId) }.toString()
+            } else "{}"
+            send(HEART_BEAT, body.encodeToByteArray())
+        }
 
         private fun negotiate() {
             val local = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -162,7 +209,9 @@ class TuyaControl(
         }
 
         private fun dps(payload: ByteArray): Map<Int, Any> {
-            val text = payload.decodeToString()
+            // En 3.4 y 3.5 los avisos llevan delante la versión y 12 bytes de cabecera
+            val clean = if (payload.size > 15 && payload.startsWithVersion()) payload.copyOfRange(15, payload.size) else payload
+            val text = clean.decodeToString()
             val start = text.indexOf('{')
             if (start < 0) return emptyMap()
             val root = runCatching { Json.parseToJsonElement(text.substring(start)) as JsonObject }.getOrNull()

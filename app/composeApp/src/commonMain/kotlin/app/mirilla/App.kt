@@ -83,11 +83,18 @@ private fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
         }
     }
 
+    var notice by remember { mutableStateOf("") }
+    val alerts = rememberAlerts { notice = it }
+
     val video: @Composable (Modifier) -> Unit = { modifier ->
         VideoArea(config, quality, reconnect, muted, appClock, controller, { videoBroken = it }, modifier)
     }
     val panel: @Composable (Modifier) -> Unit = { modifier ->
-        ControlPanel(controller, videoBroken, appClock, onAppClock = { appClock = it; ConfigStore.appClock = it }, modifier)
+        ControlPanel(
+            controller, videoBroken, appClock,
+            onAppClock = { appClock = it; ConfigStore.appClock = it },
+            alerts, notice, modifier,
+        )
     }
 
     Column(Modifier.fillMaxSize()) {

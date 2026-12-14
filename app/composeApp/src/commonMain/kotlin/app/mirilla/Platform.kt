@@ -15,6 +15,13 @@ expect suspend fun uploadToServer(server: String, data: ByteArray)
 
 expect suspend fun downloadFromServer(server: String): ByteArray
 
+/** Avisos de movimiento con la app cerrada. */
+class Alerts(val enabled: Boolean, val toggle: () -> Unit)
+
+/** null donde no hay avisos (solo Android los tiene). */
+@Composable
+expect fun rememberAlerts(onMessage: (String) -> Unit): Alerts?
+
 class FileActions(val save: (ByteArray) -> Unit, val open: () -> Unit)
 
 /** Diálogos del sistema para guardar y abrir el fichero de claves. */

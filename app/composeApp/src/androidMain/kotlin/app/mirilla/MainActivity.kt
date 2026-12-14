@@ -11,4 +11,14 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { App() }
     }
+
+    override fun onStart() {
+        super.onStart()
+        appVisible.value = true
+    }
+
+    override fun onStop() {
+        appVisible.value = false
+        super.onStop()
+    }
 }

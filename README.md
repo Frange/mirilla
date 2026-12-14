@@ -25,6 +25,18 @@ No reproduce las grabaciones de la tarjeta SD ni permite hablar por la cámara.
 
 La local key cambia si vuelves a emparejar la cámara.
 
+## Avisos de movimiento (solo Android)
+
+El botón **Avisos al móvil** deja un servicio escuchando la cámara y notifica el movimiento (o el
+ruido), como mucho una vez por minuto.
+
+- Solo funciona con el móvil en el wifi de la cámara: fuera de casa no avisa.
+- Android mostrará una notificación fija mientras escucha; desde ella se puede desactivar.
+- Ajustes de Android → Apps → Mirilla → Batería → **Sin restricciones**, para que no lo duerma.
+- Tras reiniciar el móvil hay que abrir la app una vez.
+- Cada cámara avisa de una forma: se atiende al protocolo local de Tuya y a los eventos ONVIF.
+  `bash tools/escuchar_movimiento.sh IP` muestra cuál usa la tuya.
+
 ## Compilar
 
 Con JDK 21 y el SDK de Android (crea `app/local.properties` con `sdk.dir=/ruta/al/sdk`):
