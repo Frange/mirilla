@@ -83,7 +83,7 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
             controller.sync()
             if (controller.connected == true && lost) reconnect++  // ha vuelto: se reabre el vídeo
             lost = controller.connected == false
-            delay(if (lost) 4_000 else 10_000)
+            delay(if (lost) 4_000 else if (controller.unstable) 2_000 else 10_000)
         }
     }
 

@@ -49,6 +49,7 @@ fun VideoArea(
     var state by remember { mutableStateOf<VideoState>(VideoState.Connecting) }
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
     var retry by remember { mutableIntStateOf(0) }
+    var failures by remember { mutableIntStateOf(0) }
     var visible by remember { mutableStateOf(true) }
     var wasPrivate by remember { mutableStateOf(false) }
     val privacy = controller?.privacy == true
@@ -67,15 +68,18 @@ fun VideoArea(
     }
     LaunchedEffect(state, retry) {
         if (state == VideoState.Playing) {
+            failures = 0
             broken = false
             onBroken(false)
         }
         if (state is VideoState.Failed) {
-            if (!privacy) {
+            failures++
+            // Un corte suelto se reintenta enseguida y sin avisar; el error solo sale si se repite
+            if (!privacy && failures >= 3) {
                 broken = true
                 onBroken(true)
             }
-            delay(5000)
+            delay(if (failures < 3) 1500 else 5000)
             state = VideoState.Connecting
             retry++
         }
@@ -97,6 +101,7 @@ fun VideoArea(
             !visible -> "Volviendo del modo privacidad…"
             broken -> CONNECTION_ERROR
             state == VideoState.Playing -> null
+            failures > 0 -> "Reconectando…"
             else -> "Conectando…"
         }
         if (message != null) Text(message, color = Color.White, modifier = Modifier.padding(24.dp))

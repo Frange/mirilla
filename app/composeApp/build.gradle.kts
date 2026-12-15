@@ -9,7 +9,7 @@ plugins {
 }
 
 // Única fuente de la versión: la usan el APK, la app de Mac y la pantalla
-val appVersion = "1.3.9"
+val appVersion = "1.4.0"
 
 val generateVersion by tasks.registering {
     val out = layout.buildDirectory.dir("generated/version")
@@ -69,7 +69,7 @@ android {
         applicationId = "app.mirilla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
+        versionCode = 16
         versionName = appVersion
     }
     compileOptions {
