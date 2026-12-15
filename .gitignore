@@ -30,3 +30,4 @@ google-services.json
 vigilante/config.json
 vigilante/data/
 __pycache__/
+vigilante/firebase-service-account.json
