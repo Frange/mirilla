@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 fun App() {
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
+          Box(Modifier.fillMaxSize()) {
             var config by remember { mutableStateOf(ConfigStore.load()) }
             var editing by remember { mutableStateOf(config.host.isBlank()) }
             if (editing) {
@@ -57,6 +58,8 @@ fun App() {
             } else {
                 LiveScreen(config, onSettings = { editing = true })
             }
+            UpdateBanner(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(8.dp))
+          }
         }
     }
 }
