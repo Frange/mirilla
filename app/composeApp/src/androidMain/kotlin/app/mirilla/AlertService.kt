@@ -40,6 +40,7 @@ private const val ALERT_ID = 2
 private const val LOST_ID = 3
 private const val LOST_AFTER_MS = 45_000L
 private const val STOP = "app.mirilla.STOP"
+internal const val TEST_ALERT = "app.mirilla.TEST"
 private const val QUIET_MS = 60_000L
 
 /** Sigue escuchando la cámara con la app cerrada. Solo funciona en la red de la cámara. */
@@ -97,6 +98,10 @@ class AlertService : Service() {
                     onEvent = { scope.launch { alert(it) } },
                 )
             }
+        }
+        if (intent?.action == TEST_ALERT) {
+            lastAlert = 0 // la prueba se salta la espera entre avisos
+            alert(MOTION)
         }
         return START_STICKY
     }

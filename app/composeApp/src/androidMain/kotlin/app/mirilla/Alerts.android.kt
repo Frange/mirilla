@@ -50,7 +50,11 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
     // Tras reiniciar el móvil o cambiar la configuración, se vuelve a poner en marcha
     LaunchedEffect(Unit) { if (AlertState.enabled) AlertState.set(context, true) }
 
-    return Alerts(AlertState.enabled) {
+    val test = {
+        context.startForegroundService(Intent(context, AlertService::class.java).setAction(TEST_ALERT))
+        onMessage("Aviso de prueba enviado: mira las notificaciones")
+    }
+    return Alerts(AlertState.enabled, toggle = {
         val needsPermission = Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         when {
@@ -58,5 +62,5 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
             needsPermission -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             else -> AlertState.set(context, true, askBattery = true)
         }
-    }
+    }, test = test)
 }

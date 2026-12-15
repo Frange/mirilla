@@ -140,6 +140,13 @@ private fun tiles(
             if (!alerts.enabled && values[Dp.MOTION_DETECTION] == false) controller.write(Dp.MOTION_DETECTION, true)
             alerts.toggle()
         })
+        if (alerts.enabled) {
+            val testHelp = "Simula un movimiento: debe llegar una notificación con foto, con la app abierta o cerrada"
+            add(Tile(Icons.Filled.NotificationsActive, "Probar aviso", false, testHelp) {
+                showHelp(testHelp)
+                alerts.test()
+            })
+        }
     }
     toggle(Dp.TRACKING, Icons.Filled.MyLocation, "Seguir movimiento", "La cámara gira detrás de lo que se mueve")
 

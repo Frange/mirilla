@@ -17,7 +17,7 @@ expect suspend fun downloadFromServer(server: String): ByteArray
 expect fun Fullscreen(active: Boolean, onExit: () -> Unit)
 
 /** Avisos de movimiento con la app cerrada. */
-class Alerts(val enabled: Boolean, val toggle: () -> Unit)
+class Alerts(val enabled: Boolean, val toggle: () -> Unit, val test: () -> Unit)
 
 /** null donde no hay avisos (solo Android los tiene). */
 @Composable
