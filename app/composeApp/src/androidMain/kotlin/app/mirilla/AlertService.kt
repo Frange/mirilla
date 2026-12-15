@@ -209,6 +209,7 @@ class AlertService : Service() {
     private fun alertNotification(event: String, time: String, picture: Bitmap?, saved: Uri?): Notification {
         val title = when (event) {
             MOTION -> "Se ha detectado movimiento"
+            PERSON -> "Se ha detectado una persona"
             NOISE -> "Se ha detectado ruido"
             else -> event
         }

@@ -22,9 +22,22 @@ import java.util.TimeZone
 
 const val MOTION = "Movimiento detectado"
 const val NOISE = "Ruido detectado"
+const val PERSON = "Persona detectada"
 
 /** Avisos de la cámara por Tuya: movement_detect_pic, alarm_message, initiative_message y decibel_upload. */
 private val TUYA_EVENTS = mapOf(115 to MOTION, 185 to MOTION, 212 to MOTION, 141 to NOISE)
+
+/**
+ * El dato 127 (event_linkage) guarda el tipo del último evento: la cámara lo manda por la red local
+ * cada vez que detecta algo, con "motion" para movimiento y "human" para una persona.
+ */
+internal fun tuyaEvent(dps: Map<Int, Any>): String? {
+    when (dps[127]) {
+        "motion" -> return MOTION
+        "human" -> return PERSON
+    }
+    return dps.keys.firstNotNullOfOrNull { TUYA_EVENTS[it] }
+}
 
 private val ONVIF_PORTS = listOf(80, 8000, 8080, 8899, 2020, 5000, 6688, 8999)
 
@@ -53,7 +66,7 @@ suspend fun watchMotion(
                 try {
                     camera.listen(
                         onConnected = { tuyaUp = true; report() },
-                        onPush = { dps -> dps.keys.firstNotNullOfOrNull { TUYA_EVENTS[it] }?.let(onEvent) },
+                        onPush = { dps -> tuyaEvent(dps)?.let(onEvent) },
                     )
                 } catch (e: CancellationException) {
                     throw e
