@@ -1,5 +1,5 @@
-# La app de Windows solo se puede empaquetar en Windows. Se compila al publicar una release
-# (o a mano) y se añade a ella.
+# The Windows app can only be packaged on Windows. It is built when a release is published
+# (or by hand) and attached to it.
 name: Windows
 
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release a la que añadir los ficheros (p. ej. v1.1.2)
+        description: Release to attach the files to (e.g. v1.1.2)
         required: true
 
 permissions:
@@ -27,12 +27,12 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Compilar
+      - name: Build
         shell: bash
         working-directory: app
         run: ./gradlew :composeApp:createDistributable :composeApp:packageMsi
 
-      - name: Comprobar que arranca
+      - name: Check that it starts
         shell: pwsh
         run: |
           $app = Start-Process app/composeApp/build/compose/binaries/main/app/Mirilla/Mirilla.exe -PassThru
@@ -41,16 +41,16 @@ jobs:
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-          $image.Save("captura.png")
-          if (-not (Get-Process -Name Mirilla -ErrorAction SilentlyContinue)) { throw "La app se ha cerrado sola" }
+          $image.Save("screenshot.png")
+          if (-not (Get-Process -Name Mirilla -ErrorAction SilentlyContinue)) { throw "The app closed by itself" }
           Stop-Process -Name Mirilla
 
       - uses: actions/upload-artifact@v4
         with:
-          name: captura
-          path: captura.png
+          name: screenshot
+          path: screenshot.png
 
-      - name: Añadir a la release
+      - name: Attach to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

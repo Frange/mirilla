@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Guarda en casa la copia cifrada de las claves de Mirilla. Solo biblioteca estándar.
+"""Keeps the encrypted copy of Mirilla's keys at home. Standard library only.
 
-GET /mirilla devuelve la copia; PUT /mirilla la sustituye. Solo atiende a la red local.
-El contenido llega ya cifrado: este servicio no conoce la frase ni las claves.
+GET /mirilla returns the copy; PUT /mirilla replaces it. Only answers to the local network.
+The content arrives already encrypted: this service knows neither the passphrase nor the keys.
 
-Uso: python3 llavero.py [puerto]
+Usage: python3 llavero.py [port]
 """
 import ipaddress
 import json

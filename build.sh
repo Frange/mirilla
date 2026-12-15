@@ -1,6 +1,6 @@
 #!/bin/bash
-# Genera la app de Mac y el APK de Android y los deja en la raíz del proyecto.
-# Necesita: JDK 21, el SDK de Android (app/local.properties o ANDROID_HOME) y VLC para ejecutar en Mac.
+# Builds the Mac app and the Android APK and leaves them in the project root.
+# Needs: JDK 21, the Android SDK (app/local.properties or ANDROID_HOME) and VLC to run on Mac.
 set -e
 cd "$(dirname "$0")"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
@@ -9,4 +9,4 @@ VERSION=$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/composeApp/build.gradle
 rm -rf Mirilla.app Mirilla-*.apk
 cp -R app/composeApp/build/compose/binaries/main/app/Mirilla.app .
 cp app/composeApp/build/outputs/apk/debug/composeApp-debug.apk "Mirilla-$VERSION.apk"
-echo "Generados: Mirilla.app y Mirilla-$VERSION.apk (versión $VERSION)"
+echo "Built: Mirilla.app and Mirilla-$VERSION.apk (version $VERSION)"
