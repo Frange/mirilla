@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -76,8 +75,6 @@ private class Tile(
 fun ControlPanel(
     controller: CameraController?,
     videoBroken: Boolean,
-    appClock: Boolean,
-    onAppClock: (Boolean) -> Unit,
     alerts: Alerts?,
     notice: String,
     modifier: Modifier,
@@ -96,7 +93,7 @@ fun ControlPanel(
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
-            TileGrid(tiles(controller, appClock, onAppClock, alerts) { help = it }, Modifier.fillMaxWidth())
+            TileGrid(tiles(controller, alerts) { help = it }, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -110,8 +107,6 @@ fun ControlPanel(
 /** Solo aparecen las funciones que la cámara ha devuelto. */
 private fun tiles(
     controller: CameraController,
-    appClock: Boolean,
-    onAppClock: (Boolean) -> Unit,
     alerts: Alerts?,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
@@ -168,11 +163,6 @@ private fun tiles(
     cycle(Dp.ANTI_FLICKER, Icons.Filled.ElectricBolt, "Parpadeo", "Antiparpadeo de luces: en España, 50 Hz", listOf("no", "50 Hz", "60 Hz"))
     toggle(Dp.WDR, Icons.Filled.WbSunny, "Contraluz", "Compensa zonas muy claras y muy oscuras (WDR)")
     toggle(Dp.FLIP, Icons.Filled.Flip, "Voltear", "Da la vuelta a la imagen, para cuando cuelga del revés")
-    add(Tile(Icons.Filled.Schedule, "Fecha abajo", appClock, "Fecha abajo a la derecha, en lugar de la que pinta la cámara") {
-        showHelp("Fecha abajo a la derecha, en lugar de la que pinta la cámara")
-        onAppClock(!appClock)
-        controller.write(Dp.OSD, appClock)
-    })
 }
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */

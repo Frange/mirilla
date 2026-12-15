@@ -14,9 +14,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
-import java.text.SimpleDateFormat
 import java.util.Base64
-import java.util.Date
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -26,8 +24,6 @@ import javax.crypto.spec.SecretKeySpec
 
 private const val ITERATIONS = 200_000
 private const val DEFAULT_PORT = 8770
-
-actual fun currentDateTime(): String = SimpleDateFormat("dd/MM/yyyy HH:mm:ss").format(Date())
 
 private fun cipher(mode: Int, passphrase: String, salt: ByteArray, iv: ByteArray): Cipher {
     val spec = PBEKeySpec(passphrase.toCharArray(), salt, ITERATIONS, 256)
@@ -47,7 +43,6 @@ actual suspend fun sealConfig(config: CameraConfig, passphrase: String): ByteArr
     val plain = buildJsonObject {
         put("host", config.host); put("port", config.port); put("user", config.user)
         put("password", config.password); put("deviceId", config.deviceId); put("localKey", config.localKey)
-        put("appClock", ConfigStore.appClock) // la fecha de la cámara se apaga para todos los dispositivos
     }.toString().encodeToByteArray()
     val salt = random(16)
     val iv = random(12)
@@ -68,7 +63,6 @@ actual suspend fun openConfig(data: ByteArray, passphrase: String): CameraConfig
             c.text("password"), c.text("deviceId"), c.text("localKey"),
         )
         // las copias anteriores no lo llevan
-        c["appClock"]?.let { ConfigStore.appClock = it.jsonPrimitive.boolean }
         config
     } catch (e: AEADBadTagException) {
         throw IOException("La frase de cifrado no es correcta")

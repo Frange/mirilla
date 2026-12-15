@@ -39,7 +39,6 @@ fun VideoArea(
     quality: Quality,
     reconnect: Int,
     muted: Boolean,
-    showClock: Boolean,
     controller: CameraController?,
     onBroken: (Boolean) -> Unit,
     onDoubleTap: () -> Unit,
@@ -92,7 +91,6 @@ fun VideoArea(
                     )
                 }
             }
-            if (showClock && visible) Clock(Modifier.align(Alignment.BottomEnd))
         }
         val message = when {
             privacy -> "Modo privacidad activado"
@@ -108,21 +106,6 @@ fun VideoArea(
             if (controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.fillMaxSize())
         }
     }
-}
-
-@Composable
-private fun Clock(modifier: Modifier) {
-    var now by remember { mutableStateOf(currentDateTime()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = currentDateTime()
-            delay(500)
-        }
-    }
-    Text(
-        now, color = Color.White,
-        modifier = modifier.padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-    )
 }
 
 /** Capa transparente: la cámara se mueve hacia donde se arrastra, hasta que se suelta. */

@@ -67,7 +67,6 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     var reconnect by remember { mutableIntStateOf(0) }
     var fullscreen by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(ConfigStore.muted) }
-    var appClock by remember { mutableStateOf(ConfigStore.appClock) }
     val scope = rememberCoroutineScope()
     val controller = remember(config) {
         if (config.canControl) CameraController(createCameraControl(config.host, config.deviceId, config.localKey), scope) else null
@@ -90,14 +89,13 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
 
     val video: @Composable (Modifier) -> Unit = { modifier ->
         VideoArea(
-            config, quality, reconnect, muted, appClock, controller, { videoBroken = it },
+            config, quality, reconnect, muted, controller, { videoBroken = it },
             onDoubleTap = { fullscreen = !fullscreen }, modifier,
         )
     }
     val panel: @Composable (Modifier) -> Unit = { modifier ->
         ControlPanel(
-            controller, videoBroken, appClock,
-            onAppClock = { appClock = it; ConfigStore.appClock = it },
+            controller, videoBroken,
             alerts, notice, modifier,
         )
     }

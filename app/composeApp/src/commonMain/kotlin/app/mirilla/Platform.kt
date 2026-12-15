@@ -2,9 +2,6 @@ package app.mirilla
 
 import androidx.compose.runtime.Composable
 
-/** Fecha y hora actuales, listas para pintar. */
-expect fun currentDateTime(): String
-
 /** Cifra la configuración con una frase para guardarla o enviarla. */
 expect suspend fun sealConfig(config: CameraConfig, passphrase: String): ByteArray
 
