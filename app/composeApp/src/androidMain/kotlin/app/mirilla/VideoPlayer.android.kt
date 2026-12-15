@@ -16,6 +16,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.ui.PlayerView
@@ -34,7 +35,12 @@ actual fun VideoPlayer(
     val currentOnState by rememberUpdatedState(onState)
     val currentOnAspect by rememberUpdatedState(onAspect)
     val player = remember {
-        ExoPlayer.Builder(context).build().apply {
+        // Por defecto ExoPlayer junta unos 2,5 s de vídeo antes de empezar y se queda con ese retraso.
+        // Aquí se arranca casi enseguida y se mantiene poco colchón: va más "en directo", con algo más de riesgo de saltos.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(800, 2_500, 250, 500)
+            .build()
+        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
             // RTP sobre TCP: más fiable por wifi que UDP
             val source = RtspMediaSource.Factory()
                 .setForceUseRtpTcp(true)

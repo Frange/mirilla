@@ -87,7 +87,7 @@ actual fun VideoPlayer(
             ":rtsp-user=${config.user}",
             ":rtsp-pwd=${config.password}",
             ":rtsp-tcp",
-            ":network-caching=300",
+            ":network-caching=200",
         )
         active = player
         onDispose {
