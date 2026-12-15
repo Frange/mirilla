@@ -21,11 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.DirectionsRun
-import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
@@ -150,7 +147,6 @@ private fun tiles(
     }
     toggle(Dp.TRACKING, Icons.Filled.MyLocation, "Seguir movimiento", "La cámara gira detrás de lo que se mueve")
 
-    toggle(Dp.OBJECT_OUTLINE, Icons.Filled.CropFree, "Marcar objetos", "Dibuja un recuadro sobre lo que la cámara detecta y sigue: sirve para ver si te sigue a ti")
     toggle(Dp.PEOPLE_FILTER, Icons.Filled.Person, "Solo personas", "Avisa solo de personas: ignora mascotas, sombras y cambios de luz")
     cycle(Dp.MOTION_SENSITIVITY, Icons.Filled.Speed, "Sensib.", "Sensibilidad al movimiento", listOf("baja", "media", "alta"))
     toggle(Dp.SOUND_DETECTION, Icons.Filled.GraphicEq, "Detectar sonido", "Avisa cuando oye un ruido")
@@ -173,9 +169,7 @@ private fun tiles(
     toggle(Dp.RECORD, Icons.Filled.FiberManualRecord, "Grabar en SD", "Graba en la tarjeta de la cámara")
     toggle(Dp.INDICATOR, Icons.Filled.Lightbulb, "Piloto", "La lucecita del frontal")
 
-    cycle(Dp.ANTI_FLICKER, Icons.Filled.ElectricBolt, "Parpadeo", "Antiparpadeo de luces: en España, 50 Hz", listOf("no", "50 Hz", "60 Hz"))
     toggle(Dp.WDR, Icons.Filled.WbSunny, "Contraluz", "Compensa zonas muy claras y muy oscuras (WDR)")
-    toggle(Dp.FLIP, Icons.Filled.Flip, "Voltear", "Da la vuelta a la imagen, para cuando cuelga del revés")
 }
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
