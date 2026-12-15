@@ -41,7 +41,8 @@ ruido), como mucho una vez por minuto.
 - Ajustes de Android → Apps → Mirilla → Batería → **Sin restricciones**, para que no lo duerma.
 - Tras reiniciar el móvil hay que abrir la app una vez.
 - Cada cámara avisa de una forma: se atiende al protocolo local de Tuya y a los eventos ONVIF.
-  `bash tools/escuchar_movimiento.sh IP` muestra cuál usa la tuya.
+  `bash tools/escuchar_movimiento.sh IP` muestra cuál usa la tuya. `python3 tools/probar_capacidades.py IP`
+  comprueba si da foto instantánea y si admite hablar con ella.
 
 ## Compilar
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -147,6 +148,7 @@ private fun tiles(
     }
     toggle(Dp.TRACKING, Icons.Filled.MyLocation, "Seguir movimiento", "La cámara gira detrás de lo que se mueve")
 
+    toggle(Dp.OBJECT_OUTLINE, Icons.Filled.CropFree, "Marcar objetos", "Dibuja un recuadro sobre lo que la cámara detecta y sigue: sirve para ver si te sigue a ti")
     toggle(Dp.PEOPLE_FILTER, Icons.Filled.Person, "Solo personas", "Avisa solo de personas: ignora mascotas, sombras y cambios de luz")
     cycle(Dp.MOTION_SENSITIVITY, Icons.Filled.Speed, "Sensib.", "Sensibilidad al movimiento", listOf("baja", "media", "alta"))
     toggle(Dp.SOUND_DETECTION, Icons.Filled.GraphicEq, "Detectar sonido", "Avisa cuando oye un ruido")

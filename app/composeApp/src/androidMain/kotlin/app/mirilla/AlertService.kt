@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 /** True con la app en pantalla. */
 internal val appVisible = MutableStateFlow(false)
 
-private const val STATUS_CHANNEL = "estado"
+// Canal nuevo: la importancia de uno ya creado no se puede bajar
+private const val STATUS_CHANNEL = "estado_discreto"
 private const val ALERT_CHANNEL = "avisos"
 private const val STATUS_ID = 1
 private const val ALERT_ID = 2
@@ -48,7 +49,15 @@ class AlertService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        manager.createNotificationChannel(NotificationChannel(STATUS_CHANNEL, "Escucha activa", NotificationManager.IMPORTANCE_LOW))
+        manager.deleteNotificationChannel("estado")
+        // Mínima: sin sonido, sin icono arriba y sin salir en la pantalla de bloqueo. Android obliga a
+        // tener una notificación mientras se escucha en segundo plano, pero así casi no se ve.
+        manager.createNotificationChannel(
+            NotificationChannel(STATUS_CHANNEL, "Escucha activa", NotificationManager.IMPORTANCE_MIN).apply {
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+                setShowBadge(false)
+            },
+        )
         manager.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Movimiento y ruido", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -118,6 +127,7 @@ class AlertService : Service() {
             .setContentText(text)
             .setContentIntent(openApp())
             .setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_SECRET)
             .addAction(Notification.Action.Builder(null, "Desactivar", stop).build())
             .build()
     }

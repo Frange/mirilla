@@ -23,6 +23,7 @@ object Dp {
     const val SOUND_DETECTION = 139
     const val SOUND_SENSITIVITY = 140
     const val RECORD = 150
+    const val OBJECT_OUTLINE = 198
     const val ALARM = 159
     const val VOLUME = 160
     const val TRACKING = 161
