@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Estado de la cámara compartido por el panel y por el vídeo (arrastrar para mover). */
@@ -48,6 +49,15 @@ class CameraController(private val control: CameraControl, private val scope: Co
                 // Un fallo suelto no esconde los botones: se comprueba si la cámara sigue ahí
                 sync()
             }
+        }
+    }
+
+    /** Enciende algo que la cámara apaga sola al cabo de unos segundos, y deja el botón apagado a la vez. */
+    fun pulse(dp: Int, millis: Long) {
+        write(dp, true)
+        scope.launch {
+            delay(millis)
+            write(dp, false)
         }
     }
 

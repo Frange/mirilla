@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,7 +59,17 @@ actual fun VideoPlayer(
             prepare()
         }
     }
-    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    // Con la app en segundo plano ni vídeo ni sonido: se corta la conexión y se retoma al volver
+    val visible by appVisible.collectAsState()
+    LaunchedEffect(player, visible) {
+        if (!visible) player.stop() else if (player.playbackState == Player.STATE_IDLE) player.prepare()
+    }
+    LaunchedEffect(player, muted) {
+        player.volume = if (muted) 0f else 1f
+        // Sin sonido de verdad: ni se descarga ni se decodifica el audio
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, muted).build()
+    }
     DisposableEffect(player) { onDispose { player.release() } }
     AndroidView(
         modifier = modifier,

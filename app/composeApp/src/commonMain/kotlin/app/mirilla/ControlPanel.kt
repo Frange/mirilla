@@ -149,7 +149,13 @@ private fun tiles(
     toggle(Dp.SOUND_DETECTION, Icons.Filled.GraphicEq, "Detectar sonido", "Avisa cuando oye un ruido")
     cycle(Dp.SOUND_SENSITIVITY, Icons.Filled.Tune, "Oído", "Sensibilidad al sonido", listOf("bajo", "alto"))
 
-    toggle(Dp.ALARM, Icons.Filled.NotificationsActive, "Sirena", "Hace sonar la alarma en la cámara")
+    values[Dp.ALARM]?.let { siren ->
+        val help = "Hace sonar la alarma de la cámara unos 5 segundos"
+        add(Tile(Icons.Filled.NotificationsActive, "Sirena", siren == true, help) {
+            showHelp(help)
+            if (siren == true) controller.write(Dp.ALARM, false) else controller.pulse(Dp.ALARM, 5_000)
+        })
+    }
     (values[Dp.VOLUME] as? Int)?.let { volume ->
         val help = "Volumen del altavoz de la cámara, de 1 a 10"
         add(Tile(Icons.Filled.VolumeUp, "Altavoz: $volume", false, help) {

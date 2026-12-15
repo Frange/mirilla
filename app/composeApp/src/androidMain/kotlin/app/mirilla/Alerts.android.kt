@@ -19,11 +19,24 @@ internal object AlertState {
     var enabled by mutableStateOf(ConfigStore.alerts)
         private set
 
-    fun set(context: Context, on: Boolean) {
+    fun set(context: Context, on: Boolean, askBattery: Boolean = false) {
         ConfigStore.alerts = on
         enabled = on
         val service = Intent(context, AlertService::class.java)
-        if (on) context.startForegroundService(service) else context.stopService(service)
+        if (on) {
+            context.startForegroundService(service)
+            // Sin esto, con la pantalla apagada Android duerme la red y los avisos no llegan
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            if (askBattery && !power.isIgnoringBatteryOptimizations(context.packageName)) {
+                runCatching {
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(android.net.Uri.parse("package:" + context.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+        } else context.stopService(service)
     }
 }
 
@@ -31,7 +44,7 @@ internal object AlertState {
 actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
     val context = LocalContext.current.applicationContext
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) AlertState.set(context, true)
+        if (granted) AlertState.set(context, true, askBattery = true)
         else onMessage("Sin permiso de notificaciones no puedo avisarte: actívalo en los ajustes de Android")
     }
     // Tras reiniciar el móvil o cambiar la configuración, se vuelve a poner en marcha
@@ -43,7 +56,7 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         when {
             AlertState.enabled -> AlertState.set(context, false)
             needsPermission -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> AlertState.set(context, true)
+            else -> AlertState.set(context, true, askBattery = true)
         }
     }
 }

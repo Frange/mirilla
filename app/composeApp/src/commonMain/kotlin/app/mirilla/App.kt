@@ -63,7 +63,7 @@ fun App() {
 
 @Composable
 internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
-    var quality by remember { mutableStateOf(Quality.HD) }
+    var quality by remember { mutableStateOf(ConfigStore.quality) }
     var reconnect by remember { mutableIntStateOf(0) }
     var fullscreen by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(ConfigStore.muted) }
@@ -110,7 +110,10 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
                 muted = !muted
                 ConfigStore.muted = muted
             }
-            BarButton(Icons.Filled.Hd, quality.label) { quality = if (quality == Quality.HD) Quality.SD else Quality.HD }
+            BarButton(Icons.Filled.Hd, quality.label) {
+                quality = if (quality == Quality.HD) Quality.SD else Quality.HD
+                ConfigStore.quality = quality
+            }
             BarButton(Icons.Filled.Refresh, "Reconectar") { reconnect++ }
             BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
         }
