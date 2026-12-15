@@ -61,7 +61,7 @@ object ConfigStore {
         set(value) = settings.putBoolean("muted", value)
 
     var quality: Quality
-        get() = Quality.entries.firstOrNull { it.name == settings.getString("quality", "") } ?: Quality.HD
+        get() = Quality.entries.firstOrNull { it.name == settings.getString("quality", "") } ?: Quality.SD
         set(value) = settings.putString("quality", value.name)
 
     var alerts: Boolean

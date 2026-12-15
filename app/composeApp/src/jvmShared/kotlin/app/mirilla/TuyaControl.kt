@@ -1,8 +1,12 @@
 package app.mirilla
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -29,6 +33,7 @@ import javax.crypto.spec.SecretKeySpec
 actual fun createCameraControl(host: String, deviceId: String, localKey: String): CameraControl =
     TuyaControl(host, deviceId, localKey)
 
+private const val IDLE_CLOSE_MS = 5_000L
 private const val SESSION_START = 3
 private const val SESSION_RESPONSE = 4
 private const val SESSION_FINISH = 5
@@ -71,6 +76,7 @@ class TuyaControl(
      */
     suspend fun listen(onConnected: () -> Unit, onPush: (Map<Int, Any>) -> Unit): Unit = withContext(Dispatchers.IO) {
         read() // averigua la versión del protocolo
+        mutex.withLock { open?.close(); open = null } // la escucha usa su propia conexión
         Session(version!!).use { session ->
             session.query()
             onConnected()
@@ -94,10 +100,45 @@ class TuyaControl(
         }
     }
 
+    // Una sola conexión reutilizada: negociar una nueva en cada orden hace lentísimo el movimiento.
+    // Se cierra sola poco después de la última orden, porque la cámara admite pocas conexiones.
+    private var open: Session? = null
+    private var closer: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun <T> withOpen(protocol: String, action: (Session) -> T): T {
+        open?.let { session ->
+            try {
+                return action(session)
+            } catch (e: Exception) {
+                // La conexión pudo caducar: se vuelve a intentar una vez con otra nueva
+                session.close()
+                open = null
+            }
+        }
+        val session = Session(protocol)
+        try {
+            val result = action(session)
+            open = session
+            return result
+        } catch (e: Exception) {
+            session.close()
+            throw e
+        }
+    }
+
+    private fun scheduleClose() {
+        closer?.cancel()
+        closer = scope.launch {
+            delay(IDLE_CLOSE_MS)
+            mutex.withLock { open?.close(); open = null }
+        }
+    }
+
     private suspend fun <T> perform(action: (Session) -> T): T = mutex.withLock {
         withContext(Dispatchers.IO) {
             val known = version
-            if (known != null) return@withContext Session(known).use(action)
+            if (known != null) return@withContext try { withOpen(known, action) } finally { scheduleClose() }
             // Primera vez: averiguar la versión leyendo el estado, que no cambia nada
             var last: Exception? = null
             for (candidate in listOf("3.5", "3.4", "3.3")) {
