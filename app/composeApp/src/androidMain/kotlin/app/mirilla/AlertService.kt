@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
@@ -138,15 +140,29 @@ class AlertService : Service() {
         if (now - lastAlert < QUIET_MS) return
         lastAlert = now
         val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(now))
-        manager.notify(
-            ALERT_ID,
-            Notification.Builder(this, ALERT_CHANNEL)
-                .setSmallIcon(R.drawable.ic_aviso)
-                .setContentTitle(event)
-                .setContentText("Cámara, a las $time")
-                .setContentIntent(openApp())
-                .setAutoCancel(true)
-                .build(),
-        )
+        // El aviso sale ya; la foto lo completa en cuanto el vídeo la da
+        manager.notify(ALERT_ID, alertNotification(event, time, null))
+        val config = watching ?: return
+        scope.launch {
+            val jpeg = runCatching { grabFrame(this@AlertService, config) }.getOrNull() ?: return@launch
+            val picture = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return@launch
+            manager.notify(ALERT_ID, alertNotification(event, time, picture))
+        }
     }
+
+    private fun alertNotification(event: String, time: String, picture: Bitmap?): Notification =
+        Notification.Builder(this, ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle(event)
+            .setContentText("Cámara, a las $time")
+            .setContentIntent(openApp())
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true) // al llegar la foto no vuelve a sonar
+            .apply {
+                if (picture != null) {
+                    setLargeIcon(picture)
+                    setStyle(Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?))
+                }
+            }
+            .build()
 }
