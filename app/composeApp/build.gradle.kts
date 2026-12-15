@@ -8,8 +8,11 @@ plugins {
     id("com.android.application")
 }
 
+// Firebase (avisos push): el fichero google-services.json es de cada instalación y no está en el repositorio
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 // Única fuente de la versión: la usan el APK, la app de Mac y la pantalla
-val appVersion = "1.4.4"
+val appVersion = "1.5.0"
 
 val generateVersion by tasks.registering {
     val out = layout.buildDirectory.dir("generated/version")
@@ -50,6 +53,7 @@ kotlin {
             implementation("androidx.media3:media3-exoplayer:1.5.1")
             implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
             implementation("androidx.media3:media3-ui:1.5.1")
+            implementation("com.google.firebase:firebase-messaging:24.1.0")
         }
         val desktopMain by getting {
             dependsOn(jvmShared)
@@ -69,7 +73,7 @@ android {
         applicationId = "app.mirilla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
+        versionCode = 21
         versionName = appVersion
     }
     compileOptions {

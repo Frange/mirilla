@@ -130,7 +130,7 @@ private fun tiles(
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
     toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
     if (alerts != null) {
-        val help = "Notificación en este móvil al haber movimiento, estando en el wifi de casa"
+        val help = "Notificación en este móvil al haber movimiento o una persona, con foto, aunque la app esté cerrada"
         add(Tile(Icons.Filled.PhoneAndroid, "Avisos al móvil", alerts.enabled, help) {
             showHelp(help)
             // sin detección en la cámara no habría nada que avisar
@@ -138,7 +138,7 @@ private fun tiles(
             alerts.toggle()
         })
         if (alerts.enabled) {
-            val testHelp = "Simula un movimiento: debe llegar una notificación con foto, con la app abierta o cerrada"
+            val testHelp = "Pide al servidor de casa un aviso de prueba: debe llegar una notificación con foto"
             add(Tile(Icons.Filled.NotificationsActive, "Probar aviso", false, testHelp) {
                 showHelp(testHelp)
                 alerts.test()

@@ -5,6 +5,11 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** True con la app en pantalla. */
+internal val appVisible = MutableStateFlow(false)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

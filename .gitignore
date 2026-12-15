@@ -23,3 +23,10 @@ Mirilla-*.zip
 
 # Fotos de la sonda
 instantanea.jpg
+
+# Firebase (private to this setup)
+google-services.json
+*-firebase-adminsdk-*.json
+vigilante/config.json
+vigilante/data/
+__pycache__/

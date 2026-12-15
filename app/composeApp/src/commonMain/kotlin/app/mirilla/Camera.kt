@@ -71,6 +71,15 @@ object ConfigStore {
     var server: String
         get() = settings.getString("server", "")
         set(value) = settings.putString("server", value)
+
+    /** Equipos de casa que vigilan la cámara y mandan los avisos: IPs separadas por comas (el principal primero). */
+    var alertServers: String
+        get() = settings.getString("alertServers", "")
+        set(value) = settings.putString("alertServers", value)
+
+    /** Direcciones base de los servidores de avisos, con el puerto 8771 si no se indica otro. */
+    fun alertServerUrls(): List<String> = alertServers.split(',', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        .map { "http://" + if (':' in it) it else "$it:8771" }
 }
 
 sealed interface VideoState {

@@ -42,6 +42,7 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
     var localKey by remember { mutableStateOf(initial.localKey) }
     var passphrase by remember { mutableStateOf("") }
     var server by remember { mutableStateOf(ConfigStore.server) }
+    var alertServers by remember { mutableStateOf(ConfigStore.alertServers) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
@@ -115,6 +116,7 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                     run { import(downloadFromServer(server)) }
                 }) { Text("Descargar") }
             }
+            field(alertServers, { alertServers = it; ConfigStore.alertServers = it.trim() }, "Servidores de avisos (IPs del PC y de la Raspberry, separadas por coma)")
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
             Text("Mirilla $APP_VERSION", style = MaterialTheme.typography.labelSmall)
         }

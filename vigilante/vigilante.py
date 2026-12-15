@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Mirilla watcher: listens to the camera on the local network and, when it detects motion or a person,
+takes a photo, stores it, uploads it to Immich (optional) and sends a push notification to the phones.
+
+Runs on an always-on computer (primary) and, optionally, on a Raspberry Pi that only takes over while the
+primary does not answer (standby). Only one of them listens to the camera at a time.
+
+Usage: python vigilante.py [--config config.json]
+"""
+import argparse
+import datetime
+import ipaddress
+import json
+import logging
+import secrets
+import subprocess
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import requests
+import tinytuya
+
+log = logging.getLogger("vigilante")
+HERE = Path(__file__).resolve().parent
+EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "human")
+TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
+
+
+def load_config(path):
+    cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    cfg.setdefault("port", 8771)
+    cfg.setdefault("photos_dir", str(HERE / "fotos"))
+    cfg.setdefault("keep_days", 90)           # 0 = never delete
+    cfg.setdefault("quiet_seconds", 60)       # minimum time between alerts
+    cfg.setdefault("snapshot_stream", "stream0")
+    cfg.setdefault("takeover_after_seconds", 120)
+    cfg["camera"].setdefault("rtsp_port", 8554)
+    return cfg
+
+
+class Tokens:
+    """Phones registered to receive alerts."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.lock = threading.Lock()
+        self.items = json.loads(self.path.read_text()) if self.path.exists() else []
+
+    def _save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.items))
+
+    def add(self, token):
+        with self.lock:
+            if token not in self.items:
+                self.items.append(token)
+                self._save()
+
+    def remove(self, token):
+        with self.lock:
+            if token in self.items:
+                self.items.remove(token)
+                self._save()
+
+    def all(self):
+        with self.lock:
+            return list(self.items)
+
+
+class Fcm:
+    """Firebase Cloud Messaging (HTTP v1) with a service account."""
+
+    def __init__(self, service_account_path):
+        from google.oauth2 import service_account
+        scopes = ["https://www.googleapis.com/auth/firebase.messaging"]
+        self.creds = service_account.Credentials.from_service_account_file(service_account_path, scopes=scopes)
+        self.project = json.loads(Path(service_account_path).read_text())["project_id"]
+        self.lock = threading.Lock()
+
+    def _bearer(self):
+        from google.auth.transport.requests import Request
+        with self.lock:
+            if not self.creds.valid:
+                self.creds.refresh(Request())
+            return self.creds.token
+
+    def send(self, token, data):
+        """True if sent; False if the token is no longer valid (the phone uninstalled the app)."""
+        body = {"message": {"token": token, "android": {"priority": "HIGH"}, "data": data}}
+        r = requests.post(
+            f"https://fcm.googleapis.com/v1/projects/{self.project}/messages:send",
+            headers={"Authorization": f"Bearer {self._bearer()}"}, json=body, timeout=15,
+        )
+        if r.status_code == 200:
+            return True
+        if r.status_code in (400, 404) and any(x in r.text for x in ("UNREGISTERED", "INVALID_ARGUMENT", "NOT_FOUND")):
+            return False
+        log.warning("FCM answered %s: %s", r.status_code, r.text[:200])
+        return True
+
+
+class Immich:
+    def __init__(self, url, api_key, album):
+        self.url = url.rstrip("/")
+        self.headers = {"x-api-key": api_key, "Accept": "application/json"}
+        self.album = album
+        self.album_id = None
+
+    def _album(self):
+        if self.album_id:
+            return self.album_id
+        albums = requests.get(f"{self.url}/api/albums", headers=self.headers, timeout=15).json()
+        found = next((a for a in albums if a.get("albumName") == self.album), None)
+        if not found:
+            found = requests.post(f"{self.url}/api/albums", headers=self.headers, json={"albumName": self.album}, timeout=15).json()
+        self.album_id = found["id"]
+        return self.album_id
+
+    def upload(self, path, taken):
+        stamp = taken.isoformat()
+        with open(path, "rb") as f:
+            r = requests.post(
+                f"{self.url}/api/assets", headers=self.headers, timeout=60,
+                data={"deviceAssetId": f"mirilla-{path.stem}", "deviceId": "mirilla", "fileCreatedAt": stamp, "fileModifiedAt": stamp},
+                files={"assetData": (path.name, f, "image/jpeg")},
+            )
+        r.raise_for_status()
+        asset = r.json()["id"]
+        requests.put(f"{self.url}/api/albums/{self._album()}/assets", headers=self.headers, json={"ids": [asset]}, timeout=15).raise_for_status()
+
+
+class Vigilante:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.photos = Path(cfg["photos_dir"])
+        self.photos.mkdir(parents=True, exist_ok=True)
+        self.tokens = Tokens(HERE / "data" / "tokens.json")
+        self.fcm = Fcm(cfg["fcm"]["service_account"])
+        im = cfg.get("immich")
+        self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
+        self.active = threading.Event()   # set while this machine is the one listening to the camera
+        self.last_alert = 0.0
+        self.recent = []
+
+    # ---- events -------------------------------------------------------------------------------
+    def on_event(self, kind):
+        now = time.time()
+        if now - self.last_alert < self.cfg["quiet_seconds"]:
+            return
+        self.last_alert = now
+        threading.Thread(target=self.handle, args=(kind,), daemon=True).start()
+
+    def handle(self, kind):
+        taken = datetime.datetime.now().astimezone()
+        folder = self.photos / taken.strftime("%Y-%m-%d")
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{taken.strftime('%H-%M-%S')}_{secrets.token_hex(3)}.jpg"
+        try:
+            self.snapshot(path)
+        except Exception as e:  # the alert goes out even without a photo
+            log.warning("No photo: %s", e)
+            path = None
+        data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"]}
+        if path:
+            data["photo"] = "/photo/" + path.relative_to(self.photos).as_posix()
+        self.recent = (self.recent + [data])[-50:]
+        self.notify(data)
+        if path and self.immich:
+            try:
+                self.immich.upload(path, taken)
+            except Exception as e:
+                log.warning("Immich upload failed: %s", e)
+
+    def snapshot(self, out):
+        source = self.cfg.get("snapshot_source")  # for tests: any file or URL
+        if not source:
+            c = self.cfg["camera"]
+            auth = f"{urllib.parse.quote(c['rtsp_user'], safe='')}:{urllib.parse.quote(c['rtsp_password'], safe='')}"
+            source = f"rtsp://{auth}@{c['host']}:{c['rtsp_port']}/{self.cfg['snapshot_stream']}"
+        cmd = [self.cfg.get("ffmpeg", "ffmpeg"), "-y", "-loglevel", "error"]
+        if source.startswith("rtsp"):
+            cmd += ["-rtsp_transport", "tcp"]
+        cmd += ["-i", source, "-frames:v", "1", "-q:v", "3", str(out)]
+        subprocess.run(cmd, timeout=30, check=True, capture_output=True)
+        if not out.exists() or out.stat().st_size == 0:
+            raise RuntimeError("ffmpeg produced no image")
+
+    def notify(self, data):
+        for token in self.tokens.all():
+            try:
+                if not self.fcm.send(token, data):
+                    self.tokens.remove(token)
+            except Exception as e:
+                log.warning("Could not notify a phone: %s", e)
+        log.info("Alert sent: %s (%d phones)", data["title"], len(self.tokens.all()))
+
+    # ---- camera listener ----------------------------------------------------------------------
+    def listen(self):
+        c = self.cfg["camera"]
+        while True:
+            if not self.active.is_set():
+                time.sleep(2)
+                continue
+            camera = None
+            try:
+                for version in (3.5, 3.4, 3.3):
+                    candidate = tinytuya.Device(c["device_id"], c["host"], c["local_key"], version=version,
+                                                connection_timeout=4, connection_retry_limit=1)
+                    status = candidate.status()
+                    if status and status.get("dps"):
+                        camera = candidate
+                        break
+                if camera is None:
+                    raise ConnectionError("the camera does not answer")
+                camera.set_socketPersistent(True)
+                camera.set_socketTimeout(5)
+                log.info("Listening to the camera (protocol %s)", version)
+                beat = time.time()
+                while self.active.is_set():
+                    message = camera.receive()
+                    dps = (message or {}).get("dps") or {}
+                    kind = dps.get(EVENT_DP)
+                    if kind in TITLES:
+                        self.on_event(kind)
+                    if time.time() - beat > 9:
+                        camera.heartbeat(nowait=True)
+                        beat = time.time()
+            except Exception as e:
+                log.warning("Camera connection lost: %s", e)
+            finally:
+                if camera is not None:
+                    try:
+                        camera.close()
+                    except Exception:
+                        pass
+            time.sleep(5)
+
+    # ---- standby / primary --------------------------------------------------------------------
+    def supervise(self):
+        peer = self.cfg.get("standby_for")
+        if not peer:
+            self.active.set()
+            return
+        last_ok = time.time()
+        while True:
+            try:
+                ok = requests.get(peer.rstrip("/") + "/health", timeout=4).json().get("active") is True
+            except Exception:
+                ok = False
+            if ok:
+                last_ok = time.time()
+            down = time.time() - last_ok > self.cfg["takeover_after_seconds"]
+            if down and not self.active.is_set():
+                log.warning("The primary does not answer: taking over")
+            if not down and self.active.is_set():
+                log.info("The primary is back: standing by")
+            self.active.set() if down else self.active.clear()
+            time.sleep(20)
+
+    # ---- housekeeping -------------------------------------------------------------------------
+    def cleanup(self):
+        while True:
+            days = self.cfg["keep_days"]
+            if days:
+                limit = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+                for folder in self.photos.iterdir():
+                    if folder.is_dir() and folder.name < limit:
+                        for f in folder.glob("*"):
+                            f.unlink(missing_ok=True)
+                        folder.rmdir()
+                        log.info("Deleted old photos: %s", folder.name)
+            time.sleep(6 * 3600)
+
+
+def make_handler(app):
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 10
+
+        def log_message(self, *args):
+            pass
+
+        def allowed(self):
+            if not ipaddress.ip_address(self.client_address[0]).is_private:
+                self.send_error(403)
+                return False
+            return True
+
+        def reply(self, code, body=b"", kind="application/json"):
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def json_body(self):
+            return json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)) or b"{}")
+
+        def do_GET(self):
+            if not self.allowed():
+                return
+            if self.path == "/health":
+                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set()}).encode())
+            if self.path == "/events":
+                return self.reply(200, json.dumps(app.recent).encode())
+            if self.path.startswith("/photo/"):
+                target = (app.photos / urllib.parse.unquote(self.path[len("/photo/"):])).resolve()
+                if app.photos.resolve() in target.parents and target.is_file():
+                    return self.reply(200, target.read_bytes(), "image/jpeg")
+            self.send_error(404)
+
+        def do_POST(self):
+            if not self.allowed():
+                return
+            if self.path in ("/register", "/unregister"):
+                token = str(self.json_body().get("token", ""))
+                if not (20 < len(token) < 400):
+                    return self.send_error(400)
+                (app.tokens.add if self.path == "/register" else app.tokens.remove)(token)
+                return self.reply(200, b"{}")
+            if self.path == "/test":
+                app.last_alert = 0
+                app.on_event("motion")
+                return self.reply(200, b"{}")
+            self.send_error(404)
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", default=str(HERE / "config.json"))
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    app = Vigilante(load_config(args.config))
+    for target in (app.supervise, app.listen, app.cleanup):
+        threading.Thread(target=target, daemon=True).start()
+    server = ThreadingHTTPServer(("0.0.0.0", app.cfg["port"]), make_handler(app))
+    log.info("Mirilla watcher on port %s (%s)", app.cfg["port"], "standby" if app.cfg.get("standby_for") else "primary")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

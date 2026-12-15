@@ -33,17 +33,18 @@ or Escape on desktop.
 
 ## Motion alerts (Android only)
 
-The **Avisos al móvil** button starts a service that listens to the camera and notifies you of motion (or noise),
-at most once a minute, with a photo taken from the low-quality stream.
+The camera reports every detection on the local network (data point 127: `motion` or `human`), but a phone should
+not stay awake listening for it. So the alerts are done by a small service at home, the [watcher](vigilante/README.md),
+which takes a photo, stores it, uploads it to Immich (optional) and pushes a notification through Firebase Cloud
+Messaging. The phone receives it with the app closed and with practically no battery use.
 
-- It only works while the phone is on the camera's Wi-Fi: away from home it cannot alert you.
-- Android requires a notification while listening in the background. It is set to the lowest priority
-  (silent, no status bar icon, hidden on the lock screen) and has a button to turn the alerts off.
-- Android Settings → Apps → Mirilla → Battery → **Unrestricted**, so the system does not put it to sleep.
-- After rebooting the phone, open the app once.
-- Each camera reports motion in its own way: Mirilla listens to both the local Tuya protocol and ONVIF events.
-  `bash tools/escuchar_movimiento.sh IP` shows which one yours uses. `python3 tools/probar_capacidades.py IP`
-  checks whether it gives a snapshot and whether it supports two-way audio.
+- The phone registers itself from the app: Settings → alert servers (the IPs of the main PC and of the standby
+  Raspberry), then turn on **Avisos al móvil**. **Probar aviso** asks the server for a test alert.
+- Only a generic message (event type, time, photo path) goes through Google; the photo is downloaded from the home
+  server, so away from home the alert arrives without the picture.
+- Firebase: create a free project, add an Android app with the package `app.mirilla` and put its `google-services.json`
+  in `app/composeApp/` (it is git-ignored). The watcher needs a service-account key from the same project.
+- `bash tools/escuchar_movimiento.sh IP` shows what your camera pushes.
 
 ## Talking through the camera
 
