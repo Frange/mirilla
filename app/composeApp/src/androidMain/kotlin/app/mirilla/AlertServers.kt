@@ -64,7 +64,7 @@ internal object AlertServers {
 
     /** Registra el móvil en todos los servidores a la vez, para que cualquiera pueda avisarle. */
     suspend fun register(token: String): Int = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("token", token).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").toString()
+        val body = JSONObject().put("token", token).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").put("app", APP_VERSION).toString()
         discover().count { post("$it/register", body) }
     }
 

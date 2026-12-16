@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -145,12 +145,14 @@ class Tokens:
     def ident(token):
         return hashlib.sha1(token.encode()).hexdigest()[:12]
 
-    def add(self, token, name="Phone"):
+    def add(self, token, name="Phone", app=""):
         with self.lock:
             entry = self.items.get(token)
             if entry is None or entry.get("deleted"):
                 entry = self.items[token] = {"name": name, "enabled": True, "seen": "", "changed": time.time()}
             entry["name"] = name or entry["name"]
+            if app:
+                entry["app"] = app
             entry["seen"] = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
             self._save()
 
@@ -167,7 +169,7 @@ class Tokens:
 
     def listing(self):
         with self.lock:
-            return [{"id": self.ident(t), "name": e.get("name", "Phone"), "enabled": e.get("enabled", True), "seen": e.get("seen", "")}
+            return [{"id": self.ident(t), "name": e.get("name", "Phone"), "enabled": e.get("enabled", True), "seen": e.get("seen", ""), "app": e.get("app", "")}
                     for t, e in self.items.items() if not e.get("deleted")]
 
     def set_enabled(self, ident, enabled):
@@ -198,7 +200,7 @@ class Tokens:
                     continue
                 mine = self.items.get(token)
                 if mine is None or float(entry.get("changed", 0)) > float(mine.get("changed", 0)):
-                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted") if k in entry}
+                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted", "app") if k in entry}
                     changed = True
             if changed:
                 self._save()
@@ -466,7 +468,12 @@ class Vigilante:
     def sync_loop(self):
         while True:
             self.sync_once()
-            time.sleep(60)
+            time.sleep(30)
+
+    def fingerprint(self):
+        """Changes whenever an option, a phone or an alert changes; the admin page waits on it (never exposes the tokens)."""
+        state = [{k: self.cfg[k] for k in EDITABLE if k in self.cfg}, self.tokens.export(), len(self.recent)]
+        return hashlib.sha1(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
     # ---- standby / primary --------------------------------------------------------------------
     def supervise(self):
@@ -558,10 +565,18 @@ def make_handler(app):
                 return
             if self.path in ("/admin", "/admin/"):
                 return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path.startswith("/admin/wait"):
+                # Long poll: answers as soon as something changed (or after ~25 s), so the admin page is always current
+                known = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("v", [""])[0]
+                for _ in range(25):
+                    if app.fingerprint() != known:
+                        break
+                    time.sleep(1)
+                return self.reply(200, json.dumps({"v": app.fingerprint()}).encode())
             if self.path == "/admin/data":
                 settings = {k: app.cfg.get(k, "") for k in EDITABLE}
                 status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
-                          "phones": len(app.tokens.all()), "version": VERSION}
+                          "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint()}
                 events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-10:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
                                                    "phones": app.tokens.listing()}).encode())
@@ -582,7 +597,8 @@ def make_handler(app):
                 if not (20 < len(token) < 400):
                     return self.send_error(400)
                 if self.path == "/register":
-                    app.tokens.add(token, str(body.get("name", "Phone"))[:60])
+                    app.tokens.add(token, str(body.get("name", "Phone"))[:60], str(body.get("app", ""))[:20])
+                    threading.Thread(target=app.sync_once, daemon=True).start()
                 else:
                     app.tokens.remove(token)
                 return self.reply(200, b"{}")
@@ -628,6 +644,7 @@ def make_handler(app):
                     app.tokens.forget(ident)
                 else:
                     app.tokens.set_enabled(ident, bool(body.get("enabled", True)))
+                threading.Thread(target=app.sync_once, daemon=True).start()  # the other server learns it right away
                 return self.reply(200, b"{}")
             if self.path == "/test":
                 app.last_alert = 0
