@@ -81,6 +81,7 @@ def load_config(path):
         clean, _ = validate_settings(json.loads(overrides.read_text(encoding="utf-8-sig")))
         cfg.update(clean or {})
     cfg.setdefault("port", 8771)
+    cfg.setdefault("admin_port", 8081)       # a second port with the same server, easy to remember for the admin page (0 = off)
     cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
     cfg.setdefault("photos_dir", str(HERE / "fotos"))
     cfg.setdefault("keep_days", 90)           # 0 = never delete
@@ -452,6 +453,11 @@ def make_handler(app):
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all())}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
+            if self.path == "/":
+                self.send_response(302)
+                self.send_header("Location", "/admin")
+                self.end_headers()
+                return
             if self.path in ("/admin", "/admin/"):
                 return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
             if self.path == "/admin/data":
@@ -539,6 +545,14 @@ def main():
     app = Vigilante(load_config(args.config))
     for target in (app.supervise, app.listen, app.cleanup):
         threading.Thread(target=target, daemon=True).start()
+    extra = app.cfg["admin_port"]
+    if extra and extra != app.cfg["port"]:
+        try:
+            second = ThreadingHTTPServer(("0.0.0.0", extra), make_handler(app))
+            threading.Thread(target=second.serve_forever, daemon=True).start()
+            log.info("Admin page also on port %s", extra)
+        except OSError as e:
+            log.warning("Port %s is not available for the admin page: %s", extra, e)
     server = ThreadingHTTPServer(("0.0.0.0", app.cfg["port"]), make_handler(app))
     log.info("Mirilla watcher on port %s (%s)", app.cfg["port"], "standby" if app.cfg.get("standby_for") else "primary")
     server.serve_forever()
