@@ -15,6 +15,9 @@ for f in vigilante.py requirements.txt; do
   "${SSH[@]}" "$DESTINO" "cat > ~/mirilla-vigilante/$f" < "$AQUI/$f"
 done
 "${SSH[@]}" "$DESTINO" 'cat > ~/mirilla-vigilante/config.json && chmod 600 ~/mirilla-vigilante/config.json' < "$CONFIG"
+if [ -f "$(dirname "$CONFIG")/immich.json" ]; then
+  "${SSH[@]}" "$DESTINO" 'cat > ~/mirilla-vigilante/immich.json && chmod 600 ~/mirilla-vigilante/immich.json' < "$(dirname "$CONFIG")/immich.json"
+fi
 "${SSH[@]}" "$DESTINO" 'cat > ~/mirilla-vigilante/firebase-service-account.json && chmod 600 ~/mirilla-vigilante/firebase-service-account.json' < "$CUENTA"
 "${SSH[@]}" -t "$DESTINO" '~/mirilla-vigilante/venv/bin/pip install -q -r ~/mirilla-vigilante/requirements.txt &&
 sudo tee /etc/systemd/system/mirilla-vigilante.service >/dev/null <<UNIDAD

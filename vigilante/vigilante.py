@@ -33,6 +33,10 @@ TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una 
 
 def load_config(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    extra = Path(path).with_name("immich.json")  # optional, kept apart from config.json: it holds the Immich API key
+    if extra.exists():
+        data = json.loads(extra.read_text(encoding="utf-8-sig"))
+        cfg["immich"] = data.get("immich", data)
     cfg.setdefault("port", 8771)
     cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
     cfg.setdefault("photos_dir", str(HERE / "fotos"))

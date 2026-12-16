@@ -33,3 +33,4 @@ __pycache__/
 vigilante/firebase-service-account.json
 instalacion-casa/
 tools/*.local
+immich.json
