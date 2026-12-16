@@ -78,6 +78,11 @@ object ConfigStore {
         set(value) = settings.putString("alertServers", value)
 
     /** Direcciones base de los servidores de avisos, con el puerto 8771 si no se indica otro. */
+    /** Servidores de avisos encontrados solos en la red de casa (se rellena al buscarlos). */
+    var foundServers: String
+        get() = settings.getString("foundServers", "")
+        set(value) = settings.putString("foundServers", value)
+
     fun alertServerUrls(): List<String> = alertServers.split(',', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }
         .map { "http://" + if (':' in it) it else "$it:8771" }
 }

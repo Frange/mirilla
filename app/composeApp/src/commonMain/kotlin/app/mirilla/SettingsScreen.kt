@@ -116,7 +116,7 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                     run { import(downloadFromServer(server)) }
                 }) { Text("Descargar") }
             }
-            field(alertServers, { alertServers = it; ConfigStore.alertServers = it.trim() }, "Servidores de avisos (IPs del PC y de la Raspberry, separadas por coma)")
+            field(alertServers, { alertServers = it; ConfigStore.alertServers = it.trim() }, "Servidores de avisos: se buscan solos; escribe IPs solo si no los encuentra (opcional)")
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
             Text("Mirilla $APP_VERSION", style = MaterialTheme.typography.labelSmall)
         }

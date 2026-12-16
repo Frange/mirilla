@@ -42,18 +42,13 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
 
     fun enable() {
         scope.launch {
-            val servers = ConfigStore.alertServerUrls()
-            if (servers.isEmpty()) {
-                onMessage("Indica en Ajustes los servidores de avisos (la IP del PC y la de la Raspberry)")
-                return@launch
-            }
             val token = pushToken()
             if (token == null) {
                 onMessage("No se han podido activar las notificaciones de Google en este móvil")
                 return@launch
             }
             if (AlertServers.register(token) == 0) {
-                onMessage("No encuentro los servidores de avisos: ¿estás en el wifi de casa y están encendidos?")
+                onMessage("No encuentro el servidor de avisos de casa: conéctate al wifi de casa y comprueba que está encendido")
                 return@launch
             }
             AlertState.set(true)
