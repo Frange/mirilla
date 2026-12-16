@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -49,6 +49,10 @@ EDITABLE = {
     "immich_videos": ("int", 0, 1),
 }
 
+
+# Switches the admin page may flip on the camera: tile -> (data point, kind). Nothing else can be written.
+CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivity": (106, "cycle3"), "sound": (139, "bool"),
+                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
 SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "immich_photos", "immich_videos")
@@ -277,6 +281,7 @@ class Vigilante:
         self.photos.mkdir(parents=True, exist_ok=True)
         self.tokens = Tokens(HERE / "data" / "tokens.json")
         self.fcm = Fcm(cfg["fcm"]["service_account"])
+        self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
         im = cfg.get("immich")
         self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
         self.active = threading.Event()   # set while this machine is the one listening to the camera
@@ -437,6 +442,60 @@ class Vigilante:
                         pass
             time.sleep(5)
 
+    # ---- the camera's own switches, for the admin page (the same ones as in the app's basic mode) ----
+    def camera_dev(self):
+        c = self.cfg["camera"]
+        order = [self.tuya_version] + [v for v in (3.5, 3.4, 3.3) if v != self.tuya_version]
+        for version in order:
+            dev = tinytuya.Device(c["device_id"], c["host"], c["local_key"], version=version, connection_timeout=3, connection_retry_limit=1)
+            status = dev.status()
+            if status and status.get("dps"):
+                self.tuya_version = version
+                return dev, status["dps"]
+        raise ConnectionError("the camera does not answer")
+
+    def camera_state(self):
+        """DP values of the camera (cached 4 s so several open admin pages do not pile up connections)."""
+        with self.camera_lock:
+            if time.time() - self.camera_cache[0] > 4:
+                try:
+                    self.camera_cache = (time.time(), self.camera_dev()[1], True)
+                except Exception as e:
+                    log.warning("Camera state not available: %s", e)
+                    self.camera_cache = (time.time(), self.camera_cache[1], False)
+            return self.camera_cache[1], self.camera_cache[2]
+
+    def camera_toggle(self, tile):
+        """Changes one switch the way the app does. Only the tiles in CAMERA_TILES are allowed."""
+        spec = CAMERA_TILES.get(tile)
+        if spec is None:
+            raise KeyError(tile)
+        dp, kind = spec
+        with self.camera_lock:
+            dev, dps = self.camera_dev()
+            cur = dps.get(str(dp))
+            if kind == "bool":
+                dev.set_value(dp, not bool(cur))
+            elif kind in ("cycle3", "cycle2"):
+                dev.set_value(dp, str((int(cur) + 1) % (3 if kind == "cycle3" else 2)))
+            elif kind == "volume":
+                dev.set_value(dp, 2 if int(cur) >= 10 else min(int(cur) + 2, 10))
+            elif kind == "pulse":
+                if cur:
+                    dev.set_value(dp, False)
+                else:
+                    dev.set_value(dp, True)
+                    threading.Timer(5, lambda: self.camera_set(dp, False)).start()
+            self.camera_cache = (0, dps, True)
+
+    def camera_set(self, dp, value):
+        try:
+            with self.camera_lock:
+                self.camera_dev()[0].set_value(dp, value)
+                self.camera_cache = (0, self.camera_cache[1], True)
+        except Exception as e:
+            log.warning("Could not set DP %s: %s", dp, e)
+
     # ---- keeping both servers the same -----------------------------------------------------------
     def sync_payload(self):
         return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export()}
@@ -565,6 +624,9 @@ def make_handler(app):
                 return
             if self.path in ("/admin", "/admin/"):
                 return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/admin/camera":
+                dps, ok = app.camera_state()
+                return self.reply(200, json.dumps({"ok": ok, "dps": dps}).encode())
             if self.path.startswith("/admin/wait"):
                 # Long poll: answers as soon as something changed (or after ~25 s), so the admin page is always current
                 known = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("v", [""])[0]
@@ -615,6 +677,15 @@ def make_handler(app):
                     "ref": c["device_id"], "code": c["local_key"],
                 }).encode()
                 return self.reply(200, base64.b64encode(scramble(plain, nonce)), "text/plain")
+            if self.path == "/admin/camera":
+                try:
+                    app.camera_toggle(str(self.json_body().get("tile", "")))
+                except KeyError:
+                    return self.send_error(400)
+                except Exception as e:
+                    log.warning("Camera switch failed: %s", e)
+                    return self.reply(502, json.dumps({"error": "La cámara no responde"}).encode())
+                return self.reply(200, b"{}")
             if self.path == "/admin/settings":
                 clean, error = validate_settings(self.json_body())
                 if error:

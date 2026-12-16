@@ -5,7 +5,7 @@
  *{box-sizing:border-box}
  body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:20px;height:100vh;display:flex;flex-direction:column;gap:16px;overflow:hidden}
  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap} h1{font-size:1.2rem;margin:0}
- main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:18px}
+ main{flex:1;min-height:0;display:grid;grid-template-columns:1.1fr 1.4fr 1.1fr;gap:18px}
  section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:hidden}
  h2{font-size:.85rem;margin:6px 0 0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
  small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.82rem}
@@ -19,15 +19,19 @@
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
  @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
+ #tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ .tile{background:#2c2c2e;border-radius:16px;padding:12px 6px;text-align:center;cursor:pointer;user-select:none;min-height:78px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+ .tile.on{background:#0a84ff} .tile .i{font-size:1.5rem;line-height:1.1} .tile b{font-size:.85rem} .tile span{font-size:.75rem;opacity:.8}
+ .tile.off{opacity:.45;cursor:default}
 </style></head><body>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
-  <h2>Modo casa</h2>
-  <small>Activado: no hace fotos ni vídeos, no sube a Immich y no manda avisos. Es el mismo botón de la app y se copia al otro servidor.</small>
-  <button id="home" class="home" onclick="toggleHome()"></button>
-  <h2>Acciones</h2>
-  <button class="s" onclick="testAlert()">Enviar aviso de prueba</button><small id="actmsg"></small>
+  <h2>Cámara y avisos</h2>
+  <div id="tiles"></div>
+  <small id="camnote"></small>
+  <small>Los mismos botones que en la app. Modo casa activado: sin fotos, vídeos, Immich ni avisos.</small>
+  <button class="s" style="margin-top:auto" onclick="testAlert()">Enviar aviso de prueba</button><small id="actmsg"></small>
  </section>
  <section>
   <h2>Parámetros <small>★ se copia al otro servidor</small></h2>
@@ -63,7 +67,7 @@ async function load(){
  const d=await (await fetch('/admin/data')).json(); rev=d.status.rev;
  $('name').textContent=d.status.name;
  $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos · versión ${esc(d.status.version||'?')}</small>`;
- homeMode=+d.settings.home_mode||0; $('home').textContent=homeMode?'Modo casa: SÍ · pulsa para desactivar':'Modo casa: no · pulsa para activar'; $('home').className='home'+(homeMode?' on':'');
+ homeMode=+d.settings.home_mode||0; renderTiles();
  if(!$('form').children.length){
   $('form').innerHTML=FIELDS.map(([k,t0,type,extra])=>{
    const t=t0+(SHARED.includes(k)?' ★':'');
@@ -83,10 +87,36 @@ async function save(){
  load();
 }
 async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
+const TILES=[['home','🏠','Modo casa'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
+let cam={ok:false,dps:{}};
+function tileState(id){const d=cam.dps,v=k=>d[k];
+ switch(id){
+  case 'home':return [homeMode,homeMode?'Activado':'Desactivado'];
+  case 'privacy':return [!!v('105'),v('105')?'Activada':'Desactivada'];
+  case 'tracking':return [!!v('161'),v('161')?'Activado':'Desactivado'];
+  case 'sensitivity':{const n=+v('106');return [n>=1,['Baja','Media','Alta'][n]||'?']}
+  case 'sound':return [!!v('139'),v('139')?'Activado':'Desactivado'];
+  case 'hearing':{const n=+v('140');return [n>=1,['Bajo','Alto'][n]||'?']}
+  case 'siren':return [!!v('159'),v('159')?'Sonando':'Probar'];
+  case 'speaker':return [false,v('160')!==undefined?'Volumen '+v('160'):'?'];
+ }}
+function renderTiles(){
+ $('tiles').innerHTML=TILES.map(([id,ic,t])=>{const [on,st]=tileState(id);const off=id!=='home'&&!cam.ok;
+  return `<div class="tile${on?' on':''}${off?' off':''}" onclick="tap('${id}')"><div class="i">${ic}</div><b>${t}</b><span>${off?'—':st}</span></div>`}).join('');
+ $('camnote').textContent=cam.ok?'':'La cámara no responde ahora mismo.';
+}
+async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}catch(e){cam={ok:false,dps:{}}} renderTiles()}
+async function tap(id){
+ if(id==='home')return toggleHome();
+ if(!cam.ok)return;
+ const r=await fetch('/admin/camera',{method:'POST',body:JSON.stringify({tile:id})});
+ if(!r.ok)$('camnote').textContent='No se pudo cambiar: la cámara no responde.';
+ setTimeout(loadCamera,600);
+}
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
 async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
-load();setInterval(load,30000);
+load();loadCamera();setInterval(load,30000);setInterval(loadCamera,10000);
 // Waits for the server to say something changed (another server, an app or this page) and refreshes at once
 (async function watch(){for(;;){try{const j=await (await fetch('/admin/wait?v='+rev)).json();if(j.v!==rev){await load()}}catch(e){await new Promise(r=>setTimeout(r,5000))}}})();
 </script></body></html>
