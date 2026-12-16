@@ -94,9 +94,13 @@ internal object AlertServers {
         (known().ifEmpty { discover() }).forEach { post("$it/pause", """{"seconds":$seconds}""") }
     }
 
-    suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
-        known().forEach { post("$it/phones", JSONObject().put("id", id).put("enabled", enabled).toString()) }
+    suspend fun setEnabled(id: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).map { post("$it/phones", JSONObject().put("id", id).put("enabled", enabled).toString()) }.any { it }
     }
+
+    /** Identificador de este móvil en los servidores (el mismo que ellos calculan a partir de su dirección de Google). */
+    fun idOf(token: String): String =
+        java.security.MessageDigest.getInstance("SHA-1").digest(token.encodeToByteArray()).joinToString("") { "%02x".format(it) }.take(12)
 
     suspend fun forget(id: String) = withContext(Dispatchers.IO) {
         known().forEach { post("$it/phones", JSONObject().put("id", id).put("delete", true).toString()) }

@@ -51,5 +51,14 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         phones = { AlertServers.phones() },
         setEnabled = { id, enabled -> AlertServers.setEnabled(id, enabled) },
         forget = { id -> AlertServers.forget(id) },
+        mine = {
+            val id = pushToken()?.let { AlertServers.idOf(it) }
+            val enabled = id?.let { mine -> AlertServers.phones().firstOrNull { it.id == mine }?.enabled }
+            enabled?.also { ConfigStore.alertsOn = it }
+        },
+        setMine = { enabled ->
+            val id = pushToken()?.let { AlertServers.idOf(it) }
+            (id != null && AlertServers.setEnabled(id, enabled)).also { if (it) ConfigStore.alertsOn = enabled }
+        },
     )
 }

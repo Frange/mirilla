@@ -52,6 +52,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Un botón de la rejilla. [help] se muestra debajo al pulsarlo. */
-private class Tile(
+internal class Tile(
     val icon: ImageVector,
     val label: String,
     val active: Boolean,
@@ -78,10 +80,25 @@ fun ControlPanel(
     controller: CameraController?,
     videoBroken: Boolean,
     full: Boolean,
+    alerts: Alerts?,
     notice: String,
     modifier: Modifier,
 ) {
     var help by remember { mutableStateOf("") }
+    var alertsOn by remember { mutableStateOf(ConfigStore.alertsOn) }
+    val panelScope = rememberCoroutineScope()
+    // Se confirma con los servidores si este móvil recibe los avisos
+    LaunchedEffect(alerts) { alerts?.mine?.invoke()?.let { alertsOn = it } }
+    val alertsTile = alerts?.let {
+        val tip = if (alertsOn) "Este móvil recibe los avisos de movimiento. Púlsalo para dejar de recibirlos" else "Este móvil no recibe avisos. Púlsalo para recibirlos"
+        Tile(Icons.Filled.NotificationsActive, if (alertsOn) "Avisos: sí" else "Avisos: no", alertsOn, tip) {
+            help = tip
+            panelScope.launch {
+                if (alerts.setMine(!alertsOn)) alertsOn = !alertsOn
+                else help = "Para cambiarlo hay que estar en el wifi de casa"
+            }
+        }
+    }
     // «Fijar posición base» se pide desde Depuración (en Ajustes) y empieza al volver aquí
     LaunchedEffect(HomeRequest.pending, controller?.connected) {
         if (HomeRequest.pending && controller != null && controller.connected == true) {
@@ -119,7 +136,7 @@ fun ControlPanel(
                     }
                 }
             }
-            TileGrid(tiles(controller, full) { help = it }, Modifier.fillMaxWidth())
+            TileGrid(tiles(controller, full, alertsTile) { help = it }, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -134,6 +151,7 @@ fun ControlPanel(
 private fun tiles(
     controller: CameraController,
     full: Boolean,
+    alertsTile: Tile?,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
     val values = controller.values
@@ -155,6 +173,7 @@ private fun tiles(
         })
     }
 
+    alertsTile?.let { add(it) }
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
     toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
@@ -188,7 +207,7 @@ private fun tiles(
     if (full) all else all.filter { tile -> BASIC_TILES.any { tile.label.startsWith(it) } }
 }
 
-private val BASIC_TILES = listOf("Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
+private val BASIC_TILES = listOf("Avisos", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable

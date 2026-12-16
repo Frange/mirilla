@@ -66,6 +66,11 @@ object ConfigStore {
             ?.let { (x, y) -> (x.toLongOrNull() ?: return null) to (y.toLongOrNull() ?: return null) }
         set(value) = settings.putString("home", value?.let { "${it.first},${it.second}" } ?: "")
 
+    /** Último estado conocido de los avisos de este móvil (se confirma con los servidores en el wifi de casa). */
+    var alertsOn: Boolean
+        get() = settings.getBoolean("alertsOn", true)
+        set(value) = settings.putBoolean("alertsOn", value)
+
     /** Si la cámara se movió desde la app, vuelve sola a la posición base tras 30 s sin tocarla. */
     var autoHome: Boolean
         get() = settings.getBoolean("autoHome", true)

@@ -106,7 +106,7 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     }
 
     var notice by remember { mutableStateOf("") }
-    rememberAlerts { notice = it }  // al abrir la app, el móvil se da de alta solo en los servidores de casa
+    val alerts = rememberAlerts { notice = it }  // al abrir la app, el móvil se da de alta solo en los servidores de casa
 
     val video: @Composable (Modifier) -> Unit = { modifier ->
         VideoArea(
@@ -116,7 +116,7 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     }
     val panel: @Composable (Modifier) -> Unit = { modifier ->
         ControlPanel(
-            controller, videoBroken, full,
+            controller, videoBroken, full, alerts,
             notice, modifier,
         )
     }

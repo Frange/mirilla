@@ -24,6 +24,10 @@ class Alerts(
     val phones: suspend () -> List<Phone>,
     val setEnabled: suspend (String, Boolean) -> Unit,
     val forget: suspend (String) -> Unit,
+    /** Si este móvil recibe los avisos según los servidores; null si no se puede saber (fuera del wifi de casa). */
+    val mine: suspend () -> Boolean?,
+    /** Activa o desactiva los avisos de este móvil en los servidores; cierto si alguno lo hizo. */
+    val setMine: suspend (Boolean) -> Boolean,
 )
 
 /** null donde no hay avisos (solo Android los tiene). */

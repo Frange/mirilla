@@ -30,6 +30,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         private set
 
     private var moving: String? = null
+    private var lastStop = TimeSource.Monotonic.markNow() - kotlin.time.Duration.parse("1h")
     private var failures = 0
 
     /** Si la cámara contesta, aunque haya habido un corte suelto. */
@@ -39,9 +40,11 @@ class CameraController(private val control: CameraControl, private val scope: Co
 
     /** Lee el estado; de su resultado depende que se muestren los botones. */
     suspend fun sync() {
-        if (moving != null) return
+        // Con la cámara moviéndose (o recién parada) se contesta a medias: se espera para no esconder botones
+        if (moving != null || homeBusy || lastStop.elapsedNow().inWholeSeconds < 4) return
         try {
-            values = control.read()
+            // Se completa lo que ya se sabía: si una lectura llega incompleta, los botones no desaparecen
+            values = values + control.read()
             if (values[Dp.TRACKING] == true) positionKnown = false  // la cámara se mueve sola: ya no se sabe dónde está
             failures = 0
             connected = true
@@ -154,6 +157,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         if (moving == null) return
         accountMove()
         moving = null
+        lastStop = TimeSource.Monotonic.markNow()
         write(Dp.PTZ_STOP, true)
         pauseServers(10, always = true)
         if (!homeBusy && !settingHome) {
