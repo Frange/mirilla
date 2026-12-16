@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -77,57 +78,81 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
         )
     }
 
-    val full = ConfigStore.fullMode
-    val firstRun = onCancel == null
+    var page by remember { mutableStateOf(0) }  // 0 = ajustes, 1 = depuración
+    var asking by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
-    val alerts = if (full) rememberAlerts { message = it } else null
+    val alerts = if (page == 1) rememberAlerts { message = it } else null
+
+    // Atrás (gesto o botón): de depuración a ajustes, y de ajustes a la pantalla principal
+    BackHandler(enabled = page == 1 || onCancel != null) { if (page == 1) page = 0 else onCancel?.invoke() }
+
+    if (asking) {
+        var code by remember { mutableStateOf("") }
+        var wrong by remember { mutableStateOf(false) }
+        fun unlock() {
+            if (code.trim() == DEBUG_CODE) {
+                ConfigStore.fullMode = true
+                asking = false
+                page = 1
+            } else {
+                wrong = true
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Depuración") },
+            text = { field(code, { code = it; wrong = false }, "Contraseña", secret = true, error = wrong) },
+            confirmButton = { TextButton(onClick = ::unlock) { Text("Entrar") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancelar") } },
+        )
+    }
 
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 460.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Conexión con la cámara", style = MaterialTheme.typography.headlineSmall)
-            Text("Con la IP y la contraseña de la cámara ya se ve la imagen.", style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { field(host, { host = it.trim() }, "Dirección IP de la cámara") }
-                OutlinedButton(enabled = !searching, onClick = {
-                    searching = true
-                    message = "Buscando la cámara en tu wifi…"
-                    scope.launch {
-                        val found = findCameras()
-                        searching = false
-                        if (found.isEmpty()) {
-                            message = "No encuentro la cámara: conecta con el wifi de casa o escribe la IP"
-                        } else {
-                            host = found.first()
-                            message = if (found.size == 1) "Cámara encontrada" else "He puesto la primera de ${found.size} encontradas: ${found.joinToString()}"
+            if (page == 0) {
+                Text("Conexión con la cámara", style = MaterialTheme.typography.headlineSmall)
+                Text("Con la IP y la contraseña de la cámara ya se ve la imagen.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { field(host, { host = it.trim() }, "Dirección IP de la cámara") }
+                    OutlinedButton(enabled = !searching, onClick = {
+                        searching = true
+                        message = "Buscando la cámara en tu wifi…"
+                        scope.launch {
+                            val found = findCameras()
+                            searching = false
+                            if (found.isEmpty()) {
+                                message = "No encuentro la cámara: conecta con el wifi de casa o escribe la IP"
+                            } else {
+                                host = found.first()
+                                message = if (found.size == 1) "Cámara encontrada" else "He puesto la primera de ${found.size} encontradas: ${found.joinToString()}"
+                            }
                         }
-                    }
-                }) { Text(if (searching) "Buscando…" else "Buscar") }
-            }
-            field(password, { password = it }, "Contraseña de la cámara", secret = true)
-            if (full) {
+                    }) { Text(if (searching) "Buscando…" else "Buscar") }
+                }
+                field(password, { password = it }, "Contraseña de la cámara", secret = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = host.isNotBlank() && portNumber != null, onClick = { onSave(current()) }) { Text("Guardar") }
+                    if (onCancel != null) TextButton(onClick = onCancel) { Text("Cancelar") }
+                }
+                HorizontalDivider()
+                TextButton(onClick = { if (ConfigStore.fullMode) page = 1 else asking = true }) { Text("Depuración") }
+            } else {
+                Text("Depuración", style = MaterialTheme.typography.headlineSmall)
+                Text("Avanzado: usuario y puerto, claves del control, copia entre dispositivos y móviles que reciben avisos.", style = MaterialTheme.typography.bodySmall)
                 field(user, { user = it }, "Usuario (normalmente admin)")
                 field(port, { port = it.filter(Char::isDigit) }, "Puerto de vídeo (normalmente 8554)", error = portNumber == null)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = host.isNotBlank() && portNumber != null, onClick = { onSave(current()) }) { Text("Guardar") }
-                if (onCancel != null) TextButton(onClick = onCancel) { Text("Cancelar") }
-            }
-
-            if (full || firstRun) {
-                HorizontalDivider()
-                Text("Control de la cámara (opcional)", style = MaterialTheme.typography.titleMedium)
-                Text("Hace falta para mover la cámara y cambiar sus ajustes. Lo más fácil es copiarlo de otro dispositivo.", style = MaterialTheme.typography.bodySmall)
                 field(deviceId, { deviceId = it.trim() }, "Device ID de Tuya")
                 field(localKey, { localKey = it.trim() }, "Local key (16 caracteres)", secret = true,
                     error = localKey.isNotEmpty() && localKey.length != 16)
+                Button(enabled = host.isNotBlank() && portNumber != null, onClick = { onSave(current()) }) { Text("Guardar") }
+                HorizontalDivider()
                 Text("Copiar entre dispositivos", style = MaterialTheme.typography.titleMedium)
-                Text("Se copia toda la conexión, cifrada. Al importar con la misma frase, se conecta directamente.", style = MaterialTheme.typography.bodySmall)
                 field(passphrase, { passphrase = it }, "Frase de cifrado (mínimo 8 caracteres)", secret = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = canShare, onClick = { run { files.save(sealConfig(current(), passphrase)) } }) {
-                        Text("Exportar fichero")
+                        Text("Exportar")
                     }
-                    OutlinedButton(enabled = canShare, onClick = files.open) { Text("Importar fichero") }
+                    OutlinedButton(enabled = canShare, onClick = files.open) { Text("Importar") }
                 }
                 field(server, { server = it.trim(); ConfigStore.server = server }, "Servidor de casa (IP del marco)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,14 +166,18 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                         run { import(downloadFromServer(server)) }
                     }) { Text("Descargar") }
                 }
-            }
-            if (alerts != null) {
+                if (alerts != null) {
+                    HorizontalDivider()
+                    PhonesSection(alerts)
+                }
                 HorizontalDivider()
-                Text("Depuración", style = MaterialTheme.typography.headlineSmall)
-                PhonesSection(alerts)
+                TextButton(onClick = { ConfigStore.fullMode = false; page = 0 }) { Text("Salir de depuración (vuelve el modo básico)") }
             }
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
             Text("Mirilla $APP_VERSION", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
+
+/** Contraseña de la depuración: solo evita toqueteos, no protege nada importante. */
+private const val DEBUG_CODE = "kilo"

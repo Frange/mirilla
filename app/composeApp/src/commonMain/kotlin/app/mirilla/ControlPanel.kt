@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -89,7 +90,7 @@ fun ControlPanel(
         } else if (controller.connected == null) {
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
-            PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
+            PtzPad(onMove = controller::move, onStop = controller::stop, onHome = { controller.goHome { help = it } })
             TileGrid(tiles(controller, full) { help = it }, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
@@ -126,6 +127,13 @@ private fun tiles(
         })
     }
 
+    if (full) {
+        val help = "Lleva la cámara a la esquina; muévela a tu posición base y pulsa otra vez para guardarla. El botón del centro de las flechas vuelve a ella"
+        add(Tile(Icons.Filled.Home, if (controller.settingHome) "Guardar base" else "Fijar base", controller.settingHome, help) {
+            showHelp(help)
+            controller.fixHome(showHelp)
+        })
+    }
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
     toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
@@ -199,9 +207,9 @@ private fun TileButton(tile: Tile, modifier: Modifier) {
     }
 }
 
-/** Cruceta compacta: la cámara se mueve mientras se mantiene pulsada. En el centro, actualizar. */
+/** Cruceta compacta: la cámara se mueve mientras se mantiene pulsada. En el centro, ir a la posición base. */
 @Composable
-private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onRefresh: () -> Unit) {
+private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> Unit) {
     @Composable
     fun arrow(icon: ImageVector, label: String, direction: String) {
         val move by rememberUpdatedState(onMove)
@@ -227,8 +235,8 @@ private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onRefresh: () -
         arrow(Icons.Filled.KeyboardArrowUp, "Arriba", "0")
         Row(verticalAlignment = Alignment.CenterVertically) {
             arrow(Icons.Filled.KeyboardArrowLeft, "Izquierda", "6")
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onRefresh), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Actualizar estado")
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onHome), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Home, contentDescription = "Ir a la posición base")
             }
             arrow(Icons.Filled.KeyboardArrowRight, "Derecha", "2")
         }

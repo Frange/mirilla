@@ -30,6 +30,10 @@ class Alerts(
 @Composable
 expect fun rememberAlerts(onMessage: (String) -> Unit): Alerts?
 
+/** Atrás (gesto o botón en Android; no hace nada en el escritorio). */
+@Composable
+expect fun BackHandler(enabled: Boolean, onBack: () -> Unit)
+
 /** Direcciones de la red de casa que parecen una cámara (puerto de vídeo abierto). */
 expect suspend fun findCameras(): List<String>
 

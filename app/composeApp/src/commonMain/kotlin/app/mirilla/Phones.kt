@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,7 +26,6 @@ import kotlinx.coroutines.launch
 fun PhonesSection(alerts: Alerts) {
     val scope = rememberCoroutineScope()
     var phones by remember { mutableStateOf<List<Phone>?>(null) }
-    var servers by remember { mutableStateOf(ConfigStore.alertServers) }
 
     suspend fun load() {
         phones = runCatching { alerts.phones() }.getOrDefault(emptyList())
@@ -58,9 +56,5 @@ fun PhonesSection(alerts: Alerts) {
             OutlinedButton(onClick = { scope.launch { load() } }) { Text("Actualizar") }
             OutlinedButton(onClick = alerts.test) { Text("Probar aviso") }
         }
-        OutlinedTextField(
-            servers, { servers = it; ConfigStore.alertServers = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("IPs de los servidores (opcional: se buscan solos)") },
-        )
     }
 }

@@ -60,6 +60,12 @@ object ConfigStore {
         get() = settings.getBoolean("muted", false)
         set(value) = settings.putBoolean("muted", value)
 
+    /** Posición base de la cámara: milisegundos de giro (derecha, arriba) desde la esquina de arriba a la izquierda. */
+    var home: Pair<Long, Long>?
+        get() = settings.getString("home", "").split(",").takeIf { it.size == 2 }
+            ?.let { (x, y) -> (x.toLongOrNull() ?: return null) to (y.toLongOrNull() ?: return null) }
+        set(value) = settings.putString("home", value?.let { "${it.first},${it.second}" } ?: "")
+
     /** Modo completo (mover la cámara, activar cosas, ajustes); sin él, solo se ve la imagen. */
     var fullMode: Boolean
         get() = settings.getBoolean("fullMode", false)

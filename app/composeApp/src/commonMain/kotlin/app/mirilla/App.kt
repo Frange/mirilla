@@ -44,9 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-/** Contraseña para pasar al modo completo: solo evita toqueteos, no protege nada importante. */
-private const val FULL_MODE_CODE = "kilo"
-
 @Composable
 fun App() {
     MaterialTheme(colorScheme = darkColorScheme()) {
@@ -82,7 +79,6 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     var fullscreen by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(ConfigStore.muted) }
     var full by remember { mutableStateOf(ConfigStore.fullMode) }
-    var asking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val controller = remember(config) {
         if (config.canControl) CameraController(createCameraControl(config.host, config.deviceId, config.localKey), scope) else null
@@ -130,41 +126,8 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
                 quality = if (quality == Quality.HD) Quality.SD else Quality.HD
                 ConfigStore.quality = quality
             }
-            if (full) {
-                BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
-                BarButton(Icons.Filled.Lock, "Básico") {
-                    full = false
-                    ConfigStore.fullMode = false
-                }
-            } else {
-                BarButton(Icons.Filled.LockOpen, "Completo") { asking = true }
-            }
+            BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
         }
-    }
-    if (asking) {
-        var code by remember { mutableStateOf("") }
-        var wrong by remember { mutableStateOf(false) }
-        fun tryUnlock() {
-            if (code.trim() == FULL_MODE_CODE) {
-                full = true
-                ConfigStore.fullMode = true
-                asking = false
-            } else {
-                wrong = true
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text("Modo completo") },
-            text = {
-                OutlinedTextField(
-                    code, { code = it; wrong = false }, singleLine = true, label = { Text("Contraseña") }, isError = wrong,
-                    visualTransformation = PasswordVisualTransformation(),
-                )
-            },
-            confirmButton = { TextButton(onClick = ::tryUnlock) { Text("Entrar") } },
-            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancelar") } },
-        )
     }
     LiveLayout(
         fullscreen,
