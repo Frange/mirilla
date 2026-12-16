@@ -60,6 +60,11 @@ object ConfigStore {
         get() = settings.getBoolean("muted", false)
         set(value) = settings.putBoolean("muted", value)
 
+    /** Modo completo (mover la cámara, activar cosas, ajustes); sin él, solo se ve la imagen. */
+    var fullMode: Boolean
+        get() = settings.getBoolean("fullMode", false)
+        set(value) = settings.putBoolean("fullMode", value)
+
     var quality: Quality
         get() = Quality.entries.firstOrNull { it.name == settings.getString("quality", "") } ?: Quality.SD
         set(value) = settings.putString("quality", value.name)

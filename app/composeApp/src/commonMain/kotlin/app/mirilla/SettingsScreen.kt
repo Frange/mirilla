@@ -42,7 +42,6 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
     var localKey by remember { mutableStateOf(initial.localKey) }
     var passphrase by remember { mutableStateOf("") }
     var server by remember { mutableStateOf(ConfigStore.server) }
-    var alertServers by remember { mutableStateOf(ConfigStore.alertServers) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
@@ -116,7 +115,11 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                     run { import(downloadFromServer(server)) }
                 }) { Text("Descargar") }
             }
-            field(alertServers, { alertServers = it; ConfigStore.alertServers = it.trim() }, "Servidores de avisos: se buscan solos; escribe IPs solo si no los encuentra (opcional)")
+            val alerts = rememberAlerts { message = it }
+            if (alerts != null) {
+                HorizontalDivider()
+                PhonesSection(alerts)
+            }
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
             Text("Mirilla $APP_VERSION", style = MaterialTheme.typography.labelSmall)
         }

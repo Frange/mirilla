@@ -13,11 +13,10 @@ class PushService : FirebaseMessagingService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNewToken(token: String) {
-        if (ConfigStore.alerts) scope.launch { AlertServers.register(token) }
+        scope.launch { AlertServers.register(token) }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        if (!ConfigStore.alerts) return
         val data = message.data
         val title = data["title"] ?: "Se ha detectado movimiento"
         val time = data["time"].orEmpty()

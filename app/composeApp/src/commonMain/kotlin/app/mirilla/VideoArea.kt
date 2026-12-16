@@ -40,6 +40,7 @@ fun VideoArea(
     reconnect: Int,
     muted: Boolean,
     controller: CameraController?,
+    canMove: Boolean,
     onBroken: (Boolean) -> Unit,
     onDoubleTap: () -> Unit,
     modifier: Modifier,
@@ -108,7 +109,7 @@ fun VideoArea(
         // Capa por encima del vídeo: recoge el doble toque y, si se puede mover la cámara, el arrastre
         val doubleTap by rememberUpdatedState(onDoubleTap)
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }) }) {
-            if (controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.fillMaxSize())
+            if (canMove && controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.fillMaxSize())
         }
     }
 }

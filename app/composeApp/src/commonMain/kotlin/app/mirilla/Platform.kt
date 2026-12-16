@@ -16,8 +16,15 @@ expect suspend fun downloadFromServer(server: String): ByteArray
 @Composable
 expect fun Fullscreen(active: Boolean, onExit: () -> Unit)
 
-/** Avisos de movimiento con la app cerrada. */
-class Alerts(val enabled: Boolean, val toggle: () -> Unit, val test: () -> Unit)
+/** Avisos de movimiento con la app cerrada: siempre activos; esto solo sirve para el modo depuración. */
+class Phone(val id: String, val name: String, val enabled: Boolean, val seen: String)
+
+class Alerts(
+    val test: () -> Unit,
+    val phones: suspend () -> List<Phone>,
+    val setEnabled: suspend (String, Boolean) -> Unit,
+    val forget: suspend (String) -> Unit,
+)
 
 /** null donde no hay avisos (solo Android los tiene). */
 @Composable

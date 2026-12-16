@@ -10,6 +10,7 @@ Usage: python vigilante.py [--config config.json]
 import argparse
 import datetime
 import ipaddress
+import hashlib
 import json
 import logging
 import secrets
@@ -43,32 +44,58 @@ def load_config(path):
 
 
 class Tokens:
-    """Phones registered to receive alerts."""
+    """Phones registered to receive alerts: token -> {name, enabled, seen}."""
 
     def __init__(self, path):
         self.path = Path(path)
         self.lock = threading.Lock()
-        self.items = json.loads(self.path.read_text()) if self.path.exists() else []
+        data = json.loads(self.path.read_text()) if self.path.exists() else {}
+        if isinstance(data, list):  # older format: just a list of tokens
+            data = {t: {"name": "Phone", "enabled": True, "seen": ""} for t in data}
+        self.items = data
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.items))
 
-    def add(self, token):
+    @staticmethod
+    def ident(token):
+        return hashlib.sha1(token.encode()).hexdigest()[:12]
+
+    def add(self, token, name="Phone"):
         with self.lock:
-            if token not in self.items:
-                self.items.append(token)
-                self._save()
+            entry = self.items.setdefault(token, {"name": name, "enabled": True, "seen": ""})
+            entry["name"] = name or entry["name"]
+            entry["seen"] = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
+            self._save()
 
     def remove(self, token):
         with self.lock:
-            if token in self.items:
-                self.items.remove(token)
+            if self.items.pop(token, None) is not None:
                 self._save()
 
     def all(self):
+        """Tokens of the phones that may receive alerts."""
         with self.lock:
-            return list(self.items)
+            return [t for t, e in self.items.items() if e.get("enabled", True)]
+
+    def listing(self):
+        with self.lock:
+            return [{"id": self.ident(t), "name": e.get("name", "Phone"), "enabled": e.get("enabled", True), "seen": e.get("seen", "")}
+                    for t, e in self.items.items()]
+
+    def set_enabled(self, ident, enabled):
+        with self.lock:
+            for t, e in self.items.items():
+                if self.ident(t) == ident:
+                    e["enabled"] = enabled
+            self._save()
+
+    def forget(self, ident):
+        with self.lock:
+            for t in [t for t in self.items if self.ident(t) == ident]:
+                del self.items[t]
+            self._save()
 
 
 class Fcm:
@@ -304,7 +331,9 @@ def make_handler(app):
             if not self.allowed():
                 return
             if self.path == "/health":
-                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set()}).encode())
+                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all())}).encode())
+            if self.path == "/phones":
+                return self.reply(200, json.dumps(app.tokens.listing()).encode())
             if self.path == "/events":
                 return self.reply(200, json.dumps(app.recent).encode())
             if self.path.startswith("/photo/"):
@@ -317,10 +346,22 @@ def make_handler(app):
             if not self.allowed():
                 return
             if self.path in ("/register", "/unregister"):
-                token = str(self.json_body().get("token", ""))
+                body = self.json_body()
+                token = str(body.get("token", ""))
                 if not (20 < len(token) < 400):
                     return self.send_error(400)
-                (app.tokens.add if self.path == "/register" else app.tokens.remove)(token)
+                if self.path == "/register":
+                    app.tokens.add(token, str(body.get("name", "Phone"))[:60])
+                else:
+                    app.tokens.remove(token)
+                return self.reply(200, b"{}")
+            if self.path == "/phones":
+                body = self.json_body()
+                ident = str(body.get("id", ""))
+                if body.get("delete"):
+                    app.tokens.forget(ident)
+                else:
+                    app.tokens.set_enabled(ident, bool(body.get("enabled", True)))
                 return self.reply(200, b"{}")
             if self.path == "/test":
                 app.last_alert = 0

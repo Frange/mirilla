@@ -1,8 +1,11 @@
 package app.mirilla
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.URL
@@ -61,7 +64,37 @@ internal object AlertServers {
 
     /** Registra el móvil en todos los servidores a la vez, para que cualquiera pueda avisarle. */
     suspend fun register(token: String): Int = withContext(Dispatchers.IO) {
-        discover().count { post("$it/register", """{"token":"$token"}""") }
+        val body = JSONObject().put("token", token).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").toString()
+        discover().count { post("$it/register", body) }
+    }
+
+    private fun get(url: String): String? = runCatching {
+        val connection = open(url, "GET")
+        try {
+            if (connection.responseCode == 200) connection.inputStream.bufferedReader().readText() else null
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
+    /** Móviles registrados en los servidores de casa (la misma lista de cada uno, unida). */
+    suspend fun phones(): List<Phone> = withContext(Dispatchers.IO) {
+        val servers = known().ifEmpty { discover() }
+        val all = servers.mapNotNull { get("$it/phones") }.flatMap { text ->
+            val array = JSONArray(text)
+            (0 until array.length()).map { array.getJSONObject(it) }
+        }
+        all.distinctBy { it.getString("id") }.map {
+            Phone(it.getString("id"), it.optString("name", "Móvil"), it.optBoolean("enabled", true), it.optString("seen"))
+        }
+    }
+
+    suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        known().forEach { post("$it/phones", JSONObject().put("id", id).put("enabled", enabled).toString()) }
+    }
+
+    suspend fun forget(id: String) = withContext(Dispatchers.IO) {
+        known().forEach { post("$it/phones", JSONObject().put("id", id).put("delete", true).toString()) }
     }
 
     suspend fun unregister(token: String) = withContext(Dispatchers.IO) {

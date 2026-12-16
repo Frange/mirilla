@@ -72,14 +72,22 @@ private class Tile(
 fun ControlPanel(
     controller: CameraController?,
     videoBroken: Boolean,
-    alerts: Alerts?,
+    full: Boolean,
     notice: String,
     modifier: Modifier,
 ) {
     var help by remember { mutableStateOf("") }
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (controller == null) {
+        if (!full) {
+            // Modo básico: solo se ve la imagen, sin botones que toquetear
+            if (controller != null && (controller.connected == false || (videoBroken && !controller.privacy))) {
+                Text(
+                    CONNECTION_ERROR, Modifier.padding(vertical = 32.dp),
+                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                )
+            }
+        } else if (controller == null) {
             Text("Para mover la cámara y cambiar sus ajustes, rellena el Device ID y la local key en Ajustes.", Modifier.padding(8.dp))
         } else if (controller.connected == false || (videoBroken && !controller.privacy)) {
             Text(
@@ -90,7 +98,7 @@ fun ControlPanel(
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
-            TileGrid(tiles(controller, alerts) { help = it }, Modifier.fillMaxWidth())
+            TileGrid(tiles(controller) { help = it }, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -104,7 +112,6 @@ fun ControlPanel(
 /** Solo aparecen las funciones que la cámara ha devuelto. */
 private fun tiles(
     controller: CameraController,
-    alerts: Alerts?,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
     val values = controller.values
@@ -129,22 +136,6 @@ private fun tiles(
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
     toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
-    if (alerts != null) {
-        val help = "Notificación en este móvil al haber movimiento o una persona, con foto, aunque la app esté cerrada"
-        add(Tile(Icons.Filled.PhoneAndroid, "Avisos al móvil", alerts.enabled, help) {
-            showHelp(help)
-            // sin detección en la cámara no habría nada que avisar
-            if (!alerts.enabled && values[Dp.MOTION_DETECTION] == false) controller.write(Dp.MOTION_DETECTION, true)
-            alerts.toggle()
-        })
-        if (alerts.enabled) {
-            val testHelp = "Pide al servidor de casa un aviso de prueba: debe llegar una notificación con foto"
-            add(Tile(Icons.Filled.NotificationsActive, "Probar aviso", false, testHelp) {
-                showHelp(testHelp)
-                alerts.test()
-            })
-        }
-    }
     toggle(Dp.TRACKING, Icons.Filled.MyLocation, "Seguir movimiento", "La cámara gira detrás de lo que se mueve")
 
     toggle(Dp.PEOPLE_FILTER, Icons.Filled.Person, "Solo personas", "Avisa solo de personas: ignora mascotas, sombras y cambios de luz")

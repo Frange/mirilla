@@ -12,11 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Hd
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+
+/** Contraseña para pasar al modo completo: solo evita toqueteos, no protege nada importante. */
+private const val FULL_MODE_CODE = "kilo"
 
 @Composable
 fun App() {
@@ -70,6 +79,8 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     var reconnect by remember { mutableIntStateOf(0) }
     var fullscreen by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(ConfigStore.muted) }
+    var full by remember { mutableStateOf(ConfigStore.fullMode) }
+    var asking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val controller = remember(config) {
         if (config.canControl) CameraController(createCameraControl(config.host, config.deviceId, config.localKey), scope) else null
@@ -88,18 +99,18 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     }
 
     var notice by remember { mutableStateOf("") }
-    val alerts = rememberAlerts { notice = it }
+    rememberAlerts { notice = it }  // al abrir la app, el móvil se da de alta solo en los servidores de casa
 
     val video: @Composable (Modifier) -> Unit = { modifier ->
         VideoArea(
-            config, quality, reconnect, muted, controller, { videoBroken = it },
+            config, quality, reconnect, muted, controller, full, { videoBroken = it },
             onDoubleTap = { fullscreen = !fullscreen }, modifier,
         )
     }
     val panel: @Composable (Modifier) -> Unit = { modifier ->
         ControlPanel(
-            controller, videoBroken,
-            alerts, notice, modifier,
+            controller, videoBroken, full,
+            notice, modifier,
         )
     }
 
@@ -118,8 +129,41 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
                 ConfigStore.quality = quality
             }
             BarButton(Icons.Filled.Refresh, "Reconectar") { reconnect++ }
-            BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
+            if (full) {
+                BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
+                BarButton(Icons.Filled.Lock, "Modo básico") {
+                    full = false
+                    ConfigStore.fullMode = false
+                }
+            } else {
+                BarButton(Icons.Filled.LockOpen, "Modo completo") { asking = true }
+            }
         }
+    }
+    if (asking) {
+        var code by remember { mutableStateOf("") }
+        var wrong by remember { mutableStateOf(false) }
+        fun tryUnlock() {
+            if (code.trim() == FULL_MODE_CODE) {
+                full = true
+                ConfigStore.fullMode = true
+                asking = false
+            } else {
+                wrong = true
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Modo completo") },
+            text = {
+                OutlinedTextField(
+                    code, { code = it; wrong = false }, singleLine = true, label = { Text("Contraseña") }, isError = wrong,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+            },
+            confirmButton = { TextButton(onClick = ::tryUnlock) { Text("Entrar") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancelar") } },
+        )
     }
     LiveLayout(
         fullscreen,
