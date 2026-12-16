@@ -54,7 +54,23 @@ internal object Notifier {
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         context.contentResolver.openOutputStream(uri)?.use { it.write(jpeg) }
+        // Modo básico: solo la última foto; modo completo (depuración): las 20 últimas
+        prune(context, uri, if (ConfigStore.fullMode) 20 else 1)
         return uri
+    }
+
+    /** Borra las fotos de Mirilla más antiguas, dejando [keep]; la recién guardada [current] nunca se borra. */
+    private fun prune(context: Context, current: Uri, keep: Int) = runCatching {
+        val resolver = context.contentResolver
+        val ids = resolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Images.Media._ID),
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? AND ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?",
+            arrayOf("Pictures/Mirilla%", "Mirilla %"), "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC",
+        )?.use { cursor -> generateSequence { if (cursor.moveToNext()) cursor.getLong(0) else null }.toList() }.orEmpty()
+        ids.drop(keep).forEach { id ->
+            val old = android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            if (old != current) resolver.delete(old, null, null)
+        }
     }
 
     private fun build(context: Context, title: String, times: List<String>, from: String, picture: Bitmap?, saved: Uri?, preview: Boolean): Notification {

@@ -105,7 +105,7 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
 
     val video: @Composable (Modifier) -> Unit = { modifier ->
         VideoArea(
-            config, quality, reconnect, muted, controller, full, { videoBroken = it },
+            config, quality, reconnect, muted, controller, true, { videoBroken = it },
             onDoubleTap = { fullscreen = !fullscreen }, modifier,
         )
     }

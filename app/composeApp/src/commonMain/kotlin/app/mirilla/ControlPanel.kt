@@ -79,16 +79,8 @@ fun ControlPanel(
     var help by remember { mutableStateOf("") }
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!full) {
-            // Modo básico: solo se ve la imagen, sin botones que toquetear
-            if (controller != null && (controller.connected == false || (videoBroken && !controller.privacy))) {
-                Text(
-                    CONNECTION_ERROR, Modifier.padding(vertical = 32.dp),
-                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-                )
-            }
-        } else if (controller == null) {
-            Text("Para mover la cámara y cambiar sus ajustes, rellena el Device ID y la local key en Ajustes.", Modifier.padding(8.dp))
+        if (controller == null) {
+            Text("Para mover la cámara y cambiar sus ajustes hacen falta el Device ID y la local key (Ajustes, en modo completo).", Modifier.padding(8.dp))
         } else if (controller.connected == false || (videoBroken && !controller.privacy)) {
             Text(
                 CONNECTION_ERROR, Modifier.padding(vertical = 32.dp),
@@ -98,7 +90,7 @@ fun ControlPanel(
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onRefresh = controller::refresh)
-            TileGrid(tiles(controller) { help = it }, Modifier.fillMaxWidth())
+            TileGrid(tiles(controller, full) { help = it }, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -112,6 +104,7 @@ fun ControlPanel(
 /** Solo aparecen las funciones que la cámara ha devuelto. */
 private fun tiles(
     controller: CameraController,
+    full: Boolean,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
     val values = controller.values
@@ -161,7 +154,12 @@ private fun tiles(
     toggle(Dp.INDICATOR, Icons.Filled.Lightbulb, "Piloto", "La lucecita del frontal")
 
     toggle(Dp.WDR, Icons.Filled.WbSunny, "Contraluz", "Compensa zonas muy claras y muy oscuras (WDR)")
+}.let { all ->
+    // Modo básico: solo lo esencial
+    if (full) all else all.filter { tile -> BASIC_TILES.any { tile.label.startsWith(it) } }
 }
+
+private val BASIC_TILES = listOf("Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable
