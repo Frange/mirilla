@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.13.0"
+VERSION = "1.13.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -336,6 +336,11 @@ class Wg:
 
     def _apply(self, peer):
         self._wg("set", self.interface, "peer", peer["pub"], "allowed-ips", peer["ip"] + "/32")
+        # Docker's wg0 has a /32 address, so replies need an explicit route to each phone (the native one has a /24)
+        if not self.cfg.get("native"):
+            c = self.cfg
+            subprocess.run([c.get("docker", "docker"), "exec", c.get("container", "wireguard"), "ip", "route", "replace",
+                            peer["ip"] + "/32", "dev", self.interface], capture_output=True, text=True, timeout=20)
 
     def register(self, name, pub):
         """Adds (or finds) the peer of an app. Returns the configuration the app needs, or raises ValueError."""
