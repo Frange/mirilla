@@ -97,9 +97,10 @@ class Fcm:
         )
         if r.status_code == 200:
             return True
-        if r.status_code in (400, 404) and any(x in r.text for x in ("UNREGISTERED", "INVALID_ARGUMENT", "NOT_FOUND")):
+        log.warning("FCM answered %s: %s", r.status_code, " ".join(r.text.split())[:400])
+        # Only forget a phone when Google says its address no longer exists
+        if r.status_code == 404 or "UNREGISTERED" in r.text:
             return False
-        log.warning("FCM answered %s: %s", r.status_code, r.text[:200])
         return True
 
 
