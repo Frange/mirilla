@@ -30,6 +30,7 @@
 <div class="card" id="events"></div>
 
 <script>
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream'];
 const FIELDS=[
  ['name','Nombre de este servidor (sale en la notificación)','text',null],
  ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto'],
@@ -47,7 +48,8 @@ async function load(){
  $('name').textContent=d.status.name;
  $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos</small>`;
  if(!$('form').children.length){
-  $('form').innerHTML=FIELDS.map(([k,t,type,extra])=>{
+  $('form').innerHTML='<small>★ = se copia solo al otro servidor; lo demás es de cada máquina.</small>'+FIELDS.map(([k,t0,type,extra])=>{
+   const t=t0+(SHARED.includes(k)?' ★':'');
    const hint=(type==='number'&&extra)?`<small>${extra}</small>`:'';
    if(type==='select')return `<label>${t}<select id="f_${k}">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
    return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');

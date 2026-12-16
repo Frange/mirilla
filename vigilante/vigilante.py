@@ -44,6 +44,10 @@ EDITABLE = {
 }
 
 
+# Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream")
+
+
 def validate_settings(data):
     """Returns (clean values, error text)."""
     clean = {}
@@ -80,6 +84,9 @@ def load_config(path):
     if overrides.exists():
         clean, _ = validate_settings(json.loads(overrides.read_text(encoding="utf-8-sig")))
         cfg.update(clean or {})
+        cfg["_updated"] = float(json.loads(overrides.read_text(encoding="utf-8-sig")).get("_updated", 0))
+    cfg.setdefault("_updated", 0.0)
+    cfg.setdefault("peers", [])
     cfg.setdefault("port", 8771)
     cfg.setdefault("admin_port", 8081)       # a second port with the same server, easy to remember for the admin page (0 = off)
     cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
@@ -88,13 +95,17 @@ def load_config(path):
     cfg.setdefault("photo_delay_seconds", 2)  # wait this long after the detection before taking the photo
     cfg.setdefault("quiet_seconds", 60)       # minimum time between alerts
     cfg.setdefault("snapshot_stream", "stream0")
+    cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("takeover_after_seconds", 120)
     cfg["camera"].setdefault("rtsp_port", 8554)
     return cfg
 
 
 class Tokens:
-    """Phones registered to receive alerts: token -> {name, enabled, seen}."""
+    """Phones registered to receive alerts: token -> {name, enabled, seen, changed, deleted}.
+
+    Every change is stamped with `changed`; forgotten phones stay as `deleted` so the other server learns about it.
+    """
 
     def __init__(self, path):
         self.path = Path(path)
@@ -114,38 +125,62 @@ class Tokens:
 
     def add(self, token, name="Phone"):
         with self.lock:
-            entry = self.items.setdefault(token, {"name": name, "enabled": True, "seen": ""})
+            entry = self.items.get(token)
+            if entry is None or entry.get("deleted"):
+                entry = self.items[token] = {"name": name, "enabled": True, "seen": "", "changed": time.time()}
             entry["name"] = name or entry["name"]
             entry["seen"] = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
             self._save()
 
     def remove(self, token):
         with self.lock:
-            if self.items.pop(token, None) is not None:
+            if token in self.items:
+                self.items[token].update(deleted=True, changed=time.time())
                 self._save()
 
     def all(self):
         """Tokens of the phones that may receive alerts."""
         with self.lock:
-            return [t for t, e in self.items.items() if e.get("enabled", True)]
+            return [t for t, e in self.items.items() if e.get("enabled", True) and not e.get("deleted")]
 
     def listing(self):
         with self.lock:
             return [{"id": self.ident(t), "name": e.get("name", "Phone"), "enabled": e.get("enabled", True), "seen": e.get("seen", "")}
-                    for t, e in self.items.items()]
+                    for t, e in self.items.items() if not e.get("deleted")]
 
     def set_enabled(self, ident, enabled):
         with self.lock:
             for t, e in self.items.items():
                 if self.ident(t) == ident:
-                    e["enabled"] = enabled
+                    e.update(enabled=enabled, changed=time.time())
             self._save()
 
     def forget(self, ident):
         with self.lock:
-            for t in [t for t in self.items if self.ident(t) == ident]:
-                del self.items[t]
+            for t, e in self.items.items():
+                if self.ident(t) == ident:
+                    e.update(deleted=True, changed=time.time())
             self._save()
+
+    def export(self):
+        with self.lock:
+            return [dict(e, token=t) for t, e in self.items.items()]
+
+    def merge(self, entries):
+        """Takes what the other server knows when it is newer than what this one knows."""
+        with self.lock:
+            changed = False
+            for entry in entries:
+                token = str(entry.get("token", ""))
+                if not (20 < len(token) < 400):
+                    continue
+                mine = self.items.get(token)
+                if mine is None or float(entry.get("changed", 0)) > float(mine.get("changed", 0)):
+                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted") if k in entry}
+                    changed = True
+            if changed:
+                self._save()
+            return changed
 
 
 class Fcm:
@@ -372,6 +407,42 @@ class Vigilante:
                         pass
             time.sleep(5)
 
+    # ---- keeping both servers the same -----------------------------------------------------------
+    def sync_payload(self):
+        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export()}
+
+    def merge_from_peer(self, body):
+        """Adopts the newer of the two versions of the shared settings, and the newest data of each phone."""
+        try:
+            if float(body.get("updated", 0)) > self.cfg["_updated"]:
+                clean, error = validate_settings({k: v for k, v in body.get("settings", {}).items() if k in SYNC_KEYS})
+                if not error and clean:
+                    self.cfg.update(clean)
+                    self.cfg["_updated"] = float(body["updated"])
+                    path = Path(self.cfg["_settings_path"])
+                    saved = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+                    saved.update(clean, _updated=self.cfg["_updated"])
+                    path.write_text(json.dumps(saved, indent=2))
+                    log.info("Shared settings updated from the other server: %s", ", ".join(sorted(clean)))
+            if self.tokens.merge(body.get("phones", [])):
+                log.info("Phone list updated from the other server")
+        except Exception as e:
+            log.warning("Could not merge the other server's data: %s", e)
+
+    def sync_once(self):
+        for peer in self.cfg.get("peers", []):
+            try:
+                reply = requests.post(peer.rstrip("/") + "/sync", json=self.sync_payload(), timeout=8)
+                if reply.status_code == 200:
+                    self.merge_from_peer(reply.json())
+            except Exception:
+                pass  # the other server is off: it will catch up when it is back
+
+    def sync_loop(self):
+        while True:
+            self.sync_once()
+            time.sleep(60)
+
     # ---- standby / primary --------------------------------------------------------------------
     def supervise(self):
         peer = self.cfg.get("standby_for")
@@ -443,8 +514,8 @@ def make_handler(app):
             self.end_headers()
             self.wfile.write(body)
 
-        def json_body(self):
-            return json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)) or b"{}")
+        def json_body(self, limit=4096):
+            return json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), limit)) or b"{}")
 
         def do_GET(self):
             if not self.allowed():
@@ -508,10 +579,21 @@ def make_handler(app):
                 path = Path(app.cfg["_settings_path"])
                 saved = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
                 saved.update(clean)
+                if any(k in SYNC_KEYS for k in clean):
+                    app.cfg["_updated"] = time.time()
+                saved["_updated"] = app.cfg["_updated"]
                 path.write_text(json.dumps(saved, indent=2))
                 app.cfg.update(clean)
+                if any(k in SYNC_KEYS for k in clean):
+                    threading.Thread(target=app.sync_once, daemon=True).start()
                 log.info("Settings changed from the admin page: %s", ", ".join(sorted(clean)))
                 return self.reply(200, b"{}")
+            if self.path == "/sync":
+                # From the other server: only inside the home network, never over a VPN
+                if not ipaddress.ip_address(self.client_address[0]).is_private:
+                    return self.send_error(403)
+                app.merge_from_peer(self.json_body(limit=262144))
+                return self.reply(200, json.dumps(app.sync_payload()).encode())
             if self.path == "/pause":
                 seconds = max(0, min(int(self.json_body().get("seconds", 0)), 180))
                 app.pause_until = max(app.pause_until, time.time() + seconds)
@@ -543,7 +625,7 @@ def main():
         handlers=[logging.StreamHandler(), RotatingFileHandler(HERE / "vigilante.log", maxBytes=500_000, backupCount=1, encoding="utf-8")],
     )
     app = Vigilante(load_config(args.config))
-    for target in (app.supervise, app.listen, app.cleanup):
+    for target in (app.supervise, app.listen, app.cleanup, app.sync_loop):
         threading.Thread(target=target, daemon=True).start()
     extra = app.cfg["admin_port"]
     if extra and extra != app.cfg["port"]:
