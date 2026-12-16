@@ -90,8 +90,8 @@ fun ControlPanel(
     // Se confirma con los servidores si este móvil recibe los avisos
     LaunchedEffect(alerts) { alerts?.mine?.invoke()?.let { alertsOn = it } }
     val alertsTile = alerts?.let {
-        val tip = if (alertsOn) "Este móvil recibe los avisos de movimiento. Púlsalo para dejar de recibirlos" else "Este móvil no recibe avisos. Púlsalo para recibirlos"
-        Tile(Icons.Filled.NotificationsActive, if (alertsOn) "Avisos: sí" else "Avisos: no", alertsOn, tip) {
+        val tip = if (alertsOn) "Modo casa desactivado: este móvil recibe los avisos de movimiento. Púlsalo si estás en casa para no recibirlos" else "Modo casa activado: este móvil no recibe avisos. Púlsalo para volver a recibirlos"
+        Tile(Icons.Filled.Home, if (alertsOn) "Modo casa: no" else "Modo casa: sí", !alertsOn, tip) {
             help = tip
             panelScope.launch {
                 if (alerts.setMine(!alertsOn)) alertsOn = !alertsOn
@@ -207,7 +207,7 @@ private fun tiles(
     if (full) all else all.filter { tile -> BASIC_TILES.any { tile.label.startsWith(it) } }
 }
 
-private val BASIC_TILES = listOf("Avisos", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
+private val BASIC_TILES = listOf("Modo casa", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable

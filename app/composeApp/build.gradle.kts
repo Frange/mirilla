@@ -12,7 +12,7 @@ plugins {
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 
 // Única fuente de la versión: la usan el APK, la app de Mac y la pantalla
-val appVersion = "1.9.9"
+val appVersion = "1.9.10"
 
 val generateVersion by tasks.registering {
     val out = layout.buildDirectory.dir("generated/version")
@@ -73,7 +73,7 @@ android {
         applicationId = "app.mirilla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
+        versionCode = 43
         versionName = appVersion
     }
     compileOptions {

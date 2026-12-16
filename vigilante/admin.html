@@ -23,7 +23,7 @@
 <h2>Acciones</h2>
 <div class="card"><button class="s" onclick="testAlert()">Enviar aviso de prueba</button><br><small id="actmsg"></small></div>
 
-<h2>Móviles que reciben avisos</h2>
+<h2>Móviles · «Modo casa» = no recibe avisos</h2>
 <div class="card" id="phones"></div>
 
 <h2>Últimos avisos</h2>
@@ -55,7 +55,7 @@ async function load(){
    return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
- $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><input type="checkbox" style="width:auto" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)}<br><small>Visto: ${esc(p.seen||'—')}</small></span><button class="s" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+ $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><input type="checkbox" style="width:auto" ${p.enabled?'':'checked'} onchange="phone('${p.id}',!this.checked)"> Modo casa · ${esc(p.name)}<br><small>Visto: ${esc(p.seen||'—')}</small></span><button class="s" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
  $('events').innerHTML=d.events.length?d.events.slice().reverse().map(e=>`<div class="row ev"><span>${esc(e.title)}<br><small>${esc(e.time)} · ${esc(e.origin||'')}</small></span>${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<small>sin foto</small>'}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){
