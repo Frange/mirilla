@@ -132,16 +132,12 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                 Text("Depuración", style = MaterialTheme.typography.headlineSmall)
                 Text("Avanzado: posición base de la cámara y móviles que reciben avisos.", style = MaterialTheme.typography.bodySmall)
                 Text("Posición base de la cámara", style = MaterialTheme.typography.titleMedium)
-                Text("La cámara irá a la esquina; la mueves a tu sitio y la guardas. Luego la casita del centro de las flechas vuelve a ella.", style = MaterialTheme.typography.bodySmall)
+                Text("La posición base la fija el servidor (página admin: segundos a la derecha y hacia abajo desde la esquina). El botón «Posición base» de la pantalla principal lleva la cámara allí.", style = MaterialTheme.typography.bodySmall)
                 var auto by remember { mutableStateOf(ConfigStore.autoHome) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Switch(auto, { auto = it; ConfigStore.autoHome = it })
                     Text("Volver sola a la posición base tras 30 s sin tocar la cámara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedButton(enabled = onCancel != null && initial.canControl, onClick = {
-                    HomeRequest.pending = true
-                    onCancel?.invoke()
-                }) { Text("Fijar posición base") }
                 if (alerts != null) {
                     HorizontalDivider()
                     PhonesSection(alerts)

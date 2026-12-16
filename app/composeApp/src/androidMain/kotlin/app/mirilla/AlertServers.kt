@@ -99,7 +99,11 @@ internal object AlertServers {
     }
 
     /** Modo casa de los servidores (null si no responde ninguno). */
-    suspend fun homeMode(): Boolean? = health()?.let { it.optInt("home_mode", 0) == 1 }
+    suspend fun homeMode(): Boolean? = health()?.let {
+        // La posición base la fija el servidor (admin): derecha y abajo desde la esquina de arriba a la izquierda, en milisegundos
+        if (it.has("home_right_ms") && it.has("home_down_ms")) ConfigStore.home = it.getLong("home_right_ms") to -it.getLong("home_down_ms")
+        it.optInt("home_mode", 0) == 1
+    }
 
     /** Si los servidores suben (fotos, vídeos) a Immich; null si no responden o no tienen Immich. */
     suspend fun immichUpload(): Pair<Boolean, Boolean>? =

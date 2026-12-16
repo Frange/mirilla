@@ -5,7 +5,7 @@
  *{box-sizing:border-box}
  body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:20px;height:100vh;display:flex;flex-direction:column;gap:16px;overflow:hidden}
  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap} h1{font-size:1.2rem;margin:0}
- main{flex:1;min-height:0;display:grid;grid-template-columns:1.1fr 1.4fr 1.1fr;gap:18px}
+ main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1.3fr 1fr;gap:18px}
  section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:hidden}
  h2{font-size:.85rem;margin:6px 0 0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
  small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.82rem}
@@ -19,9 +19,9 @@
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
  @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
- #tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
- .tile{background:#2c2c2e;border-radius:16px;padding:12px 6px;text-align:center;cursor:pointer;user-select:none;min-height:78px;display:flex;flex-direction:column;justify-content:center;gap:2px}
- .tile.on{background:#0a84ff} .tile .i{font-size:1.5rem;line-height:1.1} .tile b{font-size:.85rem} .tile span{font-size:.75rem;opacity:.8}
+ #tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+ .tile{background:#2c2c2e;border-radius:16px;padding:12px 6px;text-align:center;cursor:pointer;user-select:none;min-height:84px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+ .tile.on{background:#0a84ff} .tile .i{font-size:1.5rem;line-height:1.1} .tile b{font-size:.78rem;line-height:1.15} .tile span{font-size:.7rem;opacity:.8}
  .tile.off{opacity:.45;cursor:default}
 </style></head><body>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
@@ -47,7 +47,7 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','home_right_ms','home_down_ms'];
 let homeMode=0,rev='';
 const FIELDS=[
  ['name','Nombre de este servidor','text',null],
@@ -58,6 +58,8 @@ const FIELDS=[
  ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
  ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
  ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
+ ['home_right_ms','Posición base: derecha desde la esquina (ms)','number',null],
+ ['home_down_ms','Posición base: abajo desde la esquina (ms)','number',null],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']]],
  ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']]],
 ];
@@ -77,7 +79,7 @@ async function load(){
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
  $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><label style="display:flex;flex-direction:row;align-items:center;gap:10px;font-size:.9rem"><input type="checkbox" style="width:18px;height:18px;margin:0" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)} <small>recibe avisos${p.app?' · app '+esc(p.app):''} · visto ${esc(p.seen||'—')}</small></label></span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
- $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,4).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
+ $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,4).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){
  const body={};FIELDS.forEach(([k,,type])=>{const v=$('f_'+k).value;body[k]=type==='number'?Number(v):v});

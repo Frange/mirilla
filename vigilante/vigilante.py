@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.5.0"
+VERSION = "1.6.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -45,6 +45,8 @@ EDITABLE = {
     "snapshot_stream": ("choice", ("stream0", "stream1"), None),
     "clip_stream": ("choice", ("stream0", "stream1"), None),
     "home_mode": ("int", 0, 1),
+    "home_right_ms": ("int", 0, 30000),
+    "home_down_ms": ("int", 0, 30000),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
 }
@@ -55,7 +57,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "home_right_ms", "home_down_ms", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -120,6 +122,8 @@ def load_config(path):
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
+    cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
+    cfg.setdefault("home_down_ms", 6500)    # ...and downwards; the app reads these
     cfg.setdefault("immich_photos", 1)
     cfg.setdefault("immich_videos", 1)
     cfg.setdefault("takeover_after_seconds", 120)
@@ -314,7 +318,7 @@ class Vigilante:
         except Exception as e:  # the alert goes out even without a photo
             log.warning("No photo: %s", e)
             path = None
-        data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"], "origin": self.cfg["name"]}
+        data = {"event": kind, "title": TITLES.get(kind, kind), "date": taken.strftime("%d/%m/%Y"), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"], "origin": self.cfg["name"]}
         if path:
             data["photo"] = "/photo/" + path.relative_to(self.photos).as_posix()
             thumb = self.thumbnail(path)
@@ -613,7 +617,7 @@ def make_handler(app):
                 return
             if self.path == "/health":
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
