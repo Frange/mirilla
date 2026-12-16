@@ -85,6 +85,8 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
             AlertServers.setHomeMode(!enabled).also { if (it) ConfigStore.alertsOn = enabled }
         },
         immich = { AlertServers.immichUpload() },
+        options = { AlertServers.options() },
+        setOptions = { AlertServers.setOptions(it) },
         setImmich = { videos, on -> AlertServers.setImmichUpload(videos, on) },
     )
 }

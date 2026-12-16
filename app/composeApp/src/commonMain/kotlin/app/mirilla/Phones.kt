@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+
+private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>>?>> = listOf(
+    Triple("quiet_seconds", "Seg. entre avisos", null),
+    Triple("photo_delay_seconds", "Seg. antes de foto", null),
+    Triple("home_right_ms", "Base: derecha ms", null),
+    Triple("home_down_ms", "Base: abajo ms", null),
+    Triple("snapshot_stream", "Foto", listOf("stream0" to "HD", "stream1" to "SD")),
+    Triple("clip_stream", "Vídeo", listOf("stream0" to "HD", "stream1" to "SD")),
+)
 
 /** Modo completo, en Ajustes: qué móviles reciben los avisos de los servidores de casa. */
 @Composable
@@ -69,6 +82,42 @@ fun PhonesSection(alerts: Alerts) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Subir vídeos", Modifier.weight(1f))
                 Switch(videos, { scope.launch { if (alerts.setImmich(true, it)) immich = photos to it } })
+            }
+        }
+        var options by remember { mutableStateOf<Map<String, String>?>(null) }
+        var edits by remember { mutableStateOf(mapOf<String, String>()) }
+        var saved by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) { options = runCatching { alerts.options() }.getOrNull() }
+        options?.let { current ->
+            Text("Parámetros de los servidores (los mismos que «Debug» en admin; se copian a los dos)", style = MaterialTheme.typography.labelSmall)
+            OPTION_FIELDS.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (key, label, choices) ->
+                        val value = edits[key] ?: current[key].orEmpty()
+                        if (choices == null) {
+                            OutlinedTextField(
+                                value, { edits = edits + (key to it.filter { ch -> ch.isDigit() }) }, Modifier.weight(1f),
+                                label = { Text(label, maxLines = 1) }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                        } else {
+                            OutlinedButton(
+                                onClick = { edits = edits + (key to (if (value == choices[0].first) choices[1].first else choices[0].first)) },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("$label: ${choices.firstOrNull { it.first == value }?.second ?: "?"}", maxLines = 1) }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = edits.isNotEmpty(), onClick = {
+                    scope.launch {
+                        val ok = alerts.setOptions(edits)
+                        saved = if (ok) "Guardado" else "No se pudo guardar"
+                        if (ok) { edits = emptyMap(); options = runCatching { alerts.options() }.getOrNull() }
+                    }
+                }) { Text("Guardar parámetros") }
+                Text(saved, style = MaterialTheme.typography.bodySmall)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

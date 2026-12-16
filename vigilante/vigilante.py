@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -372,8 +372,15 @@ class Wg:
                 shakes[key] = int(when or 0)
         except Exception:
             shakes = {}
+        try:
+            ends = {}
+            for line in self._wg("show", self.interface, "endpoints").splitlines():
+                key, _, where = line.partition("\t")
+                ends[key] = where.rsplit(":", 1)[0].strip("[]") if where and where != "(none)" else ""
+        except Exception:
+            ends = {}
         now = time.time()
-        return [{"id": self.ident(p["pub"]), "name": p.get("name", ""), "ip": p["ip"],
+        return [{"id": self.ident(p["pub"]), "name": p.get("name", ""), "ip": p["ip"], "from": ends.get(p["pub"], ""),
                  "seen": int(now - shakes[p["pub"]]) if shakes.get(p["pub"]) else None}
                 for p in self.peers if not p.get("deleted")]
 
@@ -398,6 +405,7 @@ class Vigilante:
         self.tokens = Tokens(HERE / "data" / "tokens.json")
         self.fcm = Fcm(cfg["fcm"]["service_account"])
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
+        self.origins = {}
         self.wg = Wg(cfg["ddns"], Path(cfg["_settings_path"]).with_name("wg_peers.json")) if cfg.get("ddns") else None
         im = cfg.get("immich")
         self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
@@ -566,6 +574,24 @@ class Vigilante:
                     except Exception:
                         pass
             time.sleep(5)
+
+    # ---- where each phone connects from (home Wi-Fi or one of the tunnels) ----------------------
+    def net_view(self):
+        """What this server sees: the phones that asked it something lately and its own tunnel devices."""
+        now = time.time()
+        lan = self.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
+        origins = {k: {"ip": ip, "age": int(now - t), "lan": ip.startswith(lan)} for k, (ip, t) in self.origins.items() if now - t < 3600}
+        return {"server": self.cfg["name"], "origins": origins, "wg": self.wg.listing() if self.wg else []}
+
+    def net_all(self):
+        """Own view plus the other servers' views (asked by this server, not by the browser)."""
+        views = [self.net_view()]
+        for peer in self.cfg.get("peers", []):
+            try:
+                views.append(requests.get(peer.rstrip("/") + "/admin/net", timeout=2).json())
+            except Exception:
+                pass
+        return views
 
     # ---- the camera's own switches, for the admin page (the same ones as in the app's basic mode) ----
     def camera_dev(self):
@@ -736,7 +762,10 @@ def make_handler(app):
         def do_GET(self):
             if not self.allowed():
                 return
-            if self.path == "/health":
+            if self.path.split("?")[0] == "/health":
+                who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
+                if who and len(who) <= 20:
+                    app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
                                                                   "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
@@ -749,6 +778,8 @@ def make_handler(app):
                 return
             if self.path in ("/admin", "/admin/"):
                 return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/admin/net":
+                return self.reply(200, json.dumps(app.net_view()).encode())
             if self.path == "/admin/wg":
                 return self.reply(200, json.dumps({"enabled": bool(app.wg), "peers": app.wg.listing() if app.wg else []}).encode())
             if self.path == "/admin/camera":
@@ -768,7 +799,7 @@ def make_handler(app):
                           "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint()}
                 events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-KEEP_EVENTS:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
-                                                   "phones": app.tokens.listing()}).encode())
+                                                   "phones": app.tokens.listing(), "net": app.net_all()}).encode())
             if self.path == "/events":
                 return self.reply(200, json.dumps(app.recent).encode())
             if self.path.startswith("/photo/"):

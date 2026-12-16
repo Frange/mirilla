@@ -32,6 +32,9 @@ class Alerts(
     val immich: suspend () -> Pair<Boolean, Boolean>?,
     /** Activa o desactiva la subida de vídeos (cierto) o de fotos (falso) a Immich. */
     val setImmich: suspend (Boolean, Boolean) -> Boolean,
+    /** Parámetros compartidos de los servidores (los mismos de «Debug» en admin); null si no se saben. */
+    val options: suspend () -> Map<String, String>?,
+    val setOptions: suspend (Map<String, String>) -> Boolean,
 )
 
 /** null donde no hay avisos (solo Android los tiene). */

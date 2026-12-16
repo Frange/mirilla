@@ -27,14 +27,14 @@
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
-  <h2>Cámara y avisos</h2>
+  <h2>Básico</h2>
   <div id="tiles"></div>
   <small id="camnote"></small>
   <small>Los mismos botones que en la app. Modo casa activado: sin fotos, vídeos, Immich ni avisos.</small>
   <button class="s" style="margin-top:auto" onclick="testAlert()">Enviar aviso de prueba</button><small id="actmsg"></small>
  </section>
  <section>
-  <h2>Parámetros <small>★ se copia al otro servidor</small></h2>
+  <h2>Debug <small>★ se copia al otro servidor</small></h2>
   <div id="form"></div>
   <div style="margin-top:auto;display:flex;align-items:center;gap:14px"><button onclick="save()">Guardar</button> <span id="msg"></span></div>
  </section>
@@ -79,7 +79,15 @@ async function load(){
    return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
- $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><label style="display:flex;flex-direction:row;align-items:center;gap:10px;font-size:.9rem"><input type="checkbox" style="width:18px;height:18px;margin:0" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)} <small>recibe avisos${p.app?' · app '+esc(p.app):''} · visto ${esc(p.seen||'—')}</small></label></span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+ $('phones').innerHTML=d.phones.length?d.phones.map(p=>{
+  const c=[];
+  (d.net||[]).forEach(v=>{
+   const o=(v.origins||{})[p.id]; if(o&&o.lan&&o.age<120)c.push({age:o.age,t:'📶 Wifi de casa',ip:o.ip});
+   (v.wg||[]).forEach(w=>{ if(w.name===p.name&&w.seen!==null&&w.seen<180)c.push({age:w.seen,t:'🔒 Túnel '+v.server,ip:w.ip+(w.from?' · desde '+w.from:'')}) });
+  });
+  c.sort((a,b)=>a.age-b.age);
+  const con=c.length?`<b style="color:#6fd08c">${c[0].t}</b> · ${esc(c[0].ip)}`:`<span style="color:#9aa0a8">sin conexión ahora · visto ${esc(p.seen||'—')}</span>`;
+  return `<div class="row"><span><label style="display:flex;flex-direction:row;align-items:center;gap:10px;font-size:.9rem"><input type="checkbox" style="width:18px;height:18px;margin:0" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)} <small>recibe avisos${p.app?' · app '+esc(p.app):''}</small></label><small style="display:block;margin-top:3px">${con}</small></span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
  $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,6).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){

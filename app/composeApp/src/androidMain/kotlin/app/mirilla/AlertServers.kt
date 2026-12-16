@@ -64,6 +64,7 @@ internal object AlertServers {
 
     /** Registra el móvil en todos los servidores a la vez, para que cualquiera pueda avisarle. */
     suspend fun register(token: String): Int = withContext(Dispatchers.IO) {
+        myId = idOf(token)
         val body = JSONObject().put("token", token).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").put("app", APP_VERSION).toString()
         discover().count { post("$it/register", body) }
     }
@@ -111,13 +112,38 @@ internal object AlertServers {
         }
     }
 
+    /** Parámetros que se copian entre los servidores y que se pueden cambiar desde el modo debug. */
+    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "home_right_ms", "home_down_ms", "snapshot_stream", "clip_stream")
+
+    suspend fun options(): Map<String, String>? = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/admin/data") }?.let { text ->
+            runCatching {
+                val settings = JSONObject(text).getJSONObject("settings")
+                SHARED_OPTIONS.associateWith { settings.opt(it)?.toString().orEmpty() }
+            }.getOrNull()
+        }
+    }
+
+    suspend fun setOptions(values: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+        for ((key, value) in values) {
+            if (key !in SHARED_OPTIONS) continue
+            if (key.endsWith("_stream")) body.put(key, value) else value.toIntOrNull()?.let { body.put(key, it) }
+        }
+        if (body.length() == 0) return@withContext false
+        (known().ifEmpty { discover() }).map { post("$it/admin/settings", body.toString()) }.any { it }
+    }
+
     /** Cierto si alguno de los servidores de casa contesta ahora mismo. */
     suspend fun anyAlive(): Boolean = withContext(Dispatchers.IO) {
         coroutineScope { known().map { async { alive(it) } }.awaitAll().any { it } }
     }
 
+    /** Identificador de este móvil en los servidores: se manda al consultar, para que admin vea desde dónde se conecta. */
+    @Volatile private var myId: String? = null
+
     private suspend fun health(): JSONObject? = withContext(Dispatchers.IO) {
-        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/health") }?.let { runCatching { JSONObject(it) }.getOrNull() }
+        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/health" + (myId?.let { id -> "?id=$id" } ?: "")) }?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     /** Modo casa de los servidores (null si no responde ninguno). */
