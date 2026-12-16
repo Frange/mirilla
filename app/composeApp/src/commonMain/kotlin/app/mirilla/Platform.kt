@@ -28,6 +28,10 @@ class Alerts(
     val mine: suspend () -> Boolean?,
     /** Activa o desactiva los avisos de este móvil en los servidores; cierto si alguno lo hizo. */
     val setMine: suspend (Boolean) -> Boolean,
+    /** Si los servidores suben (fotos, vídeos) a Immich; null si no se sabe. */
+    val immich: suspend () -> Pair<Boolean, Boolean>?,
+    /** Activa o desactiva la subida de vídeos (cierto) o de fotos (falso) a Immich. */
+    val setImmich: suspend (Boolean, Boolean) -> Boolean,
 )
 
 /** null donde no hay avisos (solo Android los tiene). */

@@ -94,6 +94,25 @@ internal object AlertServers {
         (known().ifEmpty { discover() }).forEach { post("$it/pause", """{"seconds":$seconds}""") }
     }
 
+    private suspend fun health(): JSONObject? = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/health") }?.let { runCatching { JSONObject(it) }.getOrNull() }
+    }
+
+    /** Modo casa de los servidores (null si no responde ninguno). */
+    suspend fun homeMode(): Boolean? = health()?.let { it.optInt("home_mode", 0) == 1 }
+
+    /** Si los servidores suben (fotos, vídeos) a Immich; null si no responden o no tienen Immich. */
+    suspend fun immichUpload(): Pair<Boolean, Boolean>? =
+        health()?.takeIf { it.optInt("immich", 0) == 1 }?.let { Pair(it.optInt("immich_photos", 1) == 1, it.optInt("immich_videos", 1) == 1) }
+
+    private suspend fun setting(key: String, on: Boolean): Boolean = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).map { post("$it/admin/settings", """{"$key":${if (on) 1 else 0}}""") }.any { it }
+    }
+
+    suspend fun setHomeMode(on: Boolean): Boolean = setting("home_mode", on)
+
+    suspend fun setImmichUpload(videos: Boolean, on: Boolean): Boolean = setting(if (videos) "immich_videos" else "immich_photos", on)
+
     suspend fun setEnabled(id: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).map { post("$it/phones", JSONObject().put("id", id).put("enabled", enabled).toString()) }.any { it }
     }

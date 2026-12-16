@@ -37,3 +37,5 @@ immich.json
 vigilante.log
 *.log
 settings.json
+options.json
+options.json.bak

@@ -52,13 +52,12 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         setEnabled = { id, enabled -> AlertServers.setEnabled(id, enabled) },
         forget = { id -> AlertServers.forget(id) },
         mine = {
-            val id = pushToken()?.let { AlertServers.idOf(it) }
-            val enabled = id?.let { mine -> AlertServers.phones().firstOrNull { it.id == mine }?.enabled }
-            enabled?.also { ConfigStore.alertsOn = it }
+            AlertServers.homeMode()?.let { !it }?.also { ConfigStore.alertsOn = it }
         },
         setMine = { enabled ->
-            val id = pushToken()?.let { AlertServers.idOf(it) }
-            (id != null && AlertServers.setEnabled(id, enabled)).also { if (it) ConfigStore.alertsOn = enabled }
+            AlertServers.setHomeMode(!enabled).also { if (it) ConfigStore.alertsOn = enabled }
         },
+        immich = { AlertServers.immichUpload() },
+        setImmich = { videos, on -> AlertServers.setImmichUpload(videos, on) },
     )
 }

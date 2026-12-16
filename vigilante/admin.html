@@ -3,20 +3,20 @@
 <title>Mirilla · servidor de avisos</title>
 <style>
  *{box-sizing:border-box}
- body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:12px;height:100vh;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+ body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:20px;height:100vh;display:flex;flex-direction:column;gap:16px;overflow:hidden}
  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap} h1{font-size:1.2rem;margin:0}
- main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:12px}
- section{background:#1e2127;border-radius:12px;padding:12px;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:hidden}
- h2{font-size:.85rem;margin:0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
- small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:block;font-size:.8rem}
- input,select{width:100%;padding:6px 8px;border-radius:8px;border:1px solid #3a3f47;background:#14161a;color:inherit;font-size:.95rem;margin-top:2px}
+ main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:18px}
+ section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+ h2{font-size:.85rem;margin:6px 0 0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
+ small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.82rem}
+ input,select{width:100%;height:38px;padding:6px 10px;border-radius:8px;border:1px solid #3a3f47;background:#14161a;color:inherit;font-size:.95rem;margin:0}
  button{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:.95rem;cursor:pointer}
- button.s{background:#3a3f47} button.home{padding:18px 10px;font-size:1.05rem;background:#3a3f47} button.home.on{background:#3b82f6}
+ button.s{background:#3a3f47} button.home{padding:22px 10px;font-size:1.05rem;background:#3a3f47} button.home.on{background:#3b82f6}
  .ok{color:#6fd08c} .bad{color:#ff8b8b}
- #form{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
- .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
- #events{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:hidden}
- .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:2px}
+ #form{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;align-items:end}
+ .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
+ #events{display:grid;grid-template-columns:1fr 1fr;gap:14px;overflow:hidden}
+ .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
  @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
 </style></head><body>
@@ -32,7 +32,7 @@
  <section>
   <h2>Parámetros <small>★ se copia al otro servidor</small></h2>
   <div id="form"></div>
-  <div><button onclick="save()">Guardar</button> <span id="msg"></span></div>
+  <div style="margin-top:auto;display:flex;align-items:center;gap:14px"><button onclick="save()">Guardar</button> <span id="msg"></span></div>
  </section>
  <section>
   <h2>Móviles</h2>
@@ -43,18 +43,19 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_upload'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos'];
 let homeMode=0;
 const FIELDS=[
- ['name','Nombre de este servidor (sale en la notificación)','text',null],
+ ['name','Nombre de este servidor','text',null],
  ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto'],
- ['photo_delay_seconds','Segundos de espera antes de hacer la foto','number','Para que la persona entre en el encuadre'],
- ['clip_seconds','Segundos de vídeo que se graban y suben a Immich','number','0 = no grabar vídeo'],
- ['keep_days','Días que este servidor guarda las fotos','number','0 = no borrar nunca'],
- ['takeover_after_seconds','Segundos sin respuesta del principal antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
+ ['photo_delay_seconds','Segundos de espera antes de la foto','number','Para que la persona entre en el encuadre'],
+ ['clip_seconds','Segundos de vídeo (0 = no grabar)','number','0 = no grabar vídeo'],
+ ['keep_days','Días que guarda las fotos (0 = siempre)','number','0 = no borrar nunca'],
+ ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
  ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
  ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
- ['immich_upload','Subir fotos y vídeos a Immich (si el modo casa está desactivado)','select',[['1','Sí'],['0','No']]],
+ ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']]],
+ ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']]],
 ];
 const $=id=>document.getElementById(id);
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -71,7 +72,7 @@ async function load(){
    return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
- $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><input type="checkbox" style="width:auto" ${p.enabled?'':'checked'} onchange="phone('${p.id}',!this.checked)"> Modo casa · ${esc(p.name)}</span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+ $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><label style="display:flex;flex-direction:row;align-items:center;gap:10px;font-size:.9rem"><input type="checkbox" style="width:18px;height:18px;margin:0" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)} <small>recibe avisos</small></label></span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
  $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,4).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){

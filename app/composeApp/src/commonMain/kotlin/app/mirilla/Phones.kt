@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +51,24 @@ fun PhonesSection(alerts: Alerts) {
                     }
                     TextButton(onClick = { scope.launch { alerts.forget(phone.id); load() } }) { Text("Olvidar") }
                 }
+            }
+        }
+        var immich by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                immich = runCatching { alerts.immich() }.getOrNull()
+                kotlinx.coroutines.delay(5_000)
+            }
+        }
+        immich?.let { (photos, videos) ->
+            Text("Immich (solo con el modo casa desactivado)", style = MaterialTheme.typography.labelSmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Subir fotos", Modifier.weight(1f))
+                Switch(photos, { scope.launch { if (alerts.setImmich(false, it)) immich = it to videos } })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Subir vídeos", Modifier.weight(1f))
+                Switch(videos, { scope.launch { if (alerts.setImmich(true, it)) immich = photos to it } })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

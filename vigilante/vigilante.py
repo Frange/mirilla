@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import secrets
+import shutil
 import subprocess
 import threading
 import time
@@ -31,9 +32,9 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.2.0"
+VERSION = "1.3.1"
 
-# Settings the admin page may change; they are saved in settings.json next to config.json
+# Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
     "name": ("text", None, None),
     "quiet_seconds": ("int", 0, 3600),
@@ -44,12 +45,23 @@ EDITABLE = {
     "snapshot_stream": ("choice", ("stream0", "stream1"), None),
     "clip_stream": ("choice", ("stream0", "stream1"), None),
     "home_mode": ("int", 0, 1),
-    "immich_upload": ("int", 0, 1),
+    "immich_photos": ("int", 0, 1),
+    "immich_videos": ("int", 0, 1),
 }
 
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "immich_upload")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "immich_photos", "immich_videos")
+
+
+def save_options(cfg):
+    """Writes every option (shared and local) to options.json, keeping the previous version as options.json.bak."""
+    path = Path(cfg["_settings_path"])
+    data = {k: cfg[k] for k in EDITABLE if k in cfg}
+    data["_updated"] = cfg.get("_updated", 0)
+    if path.exists():
+        shutil.copyfile(path, str(path) + ".bak")
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def validate_settings(data):
@@ -83,8 +95,11 @@ def load_config(path):
     if extra.exists():
         data = json.loads(extra.read_text(encoding="utf-8-sig"))
         cfg["immich"] = data.get("immich", data)
-    cfg["_settings_path"] = str(Path(path).with_name("settings.json"))
+    cfg["_settings_path"] = str(Path(path).with_name("options.json"))
     overrides = Path(cfg["_settings_path"])
+    old = Path(path).with_name("settings.json")   # the name used by earlier versions
+    if old.exists() and not overrides.exists():
+        old.rename(overrides)
     if overrides.exists():
         clean, _ = validate_settings(json.loads(overrides.read_text(encoding="utf-8-sig")))
         cfg.update(clean or {})
@@ -101,7 +116,8 @@ def load_config(path):
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
-    cfg.setdefault("immich_upload", 1)
+    cfg.setdefault("immich_photos", 1)
+    cfg.setdefault("immich_videos", 1)
     cfg.setdefault("takeover_after_seconds", 120)
     cfg["camera"].setdefault("rtsp_port", 8554)
     return cfg
@@ -300,7 +316,7 @@ class Vigilante:
                 data["thumb"] = thumb  # a tiny copy inside the push, so the phone shows something even away from home
         self.recent = (self.recent + [data])[-50:]
         self.notify(data)
-        if path and self.immich and self.cfg.get("immich_upload", 1):
+        if path and self.immich and self.cfg.get("immich_photos", 1):
             try:
                 self.immich.upload(path, taken)
             except Exception as e:
@@ -347,7 +363,7 @@ class Vigilante:
             path = folder / f"{taken.strftime('%H-%M-%S')}_{secrets.token_hex(3)}.mp4"
             self.record_clip(path)
             log.info("Clip %s (%d KB)", path.name, path.stat().st_size // 1024)
-            if self.immich and self.cfg.get("immich_upload", 1):
+            if self.immich and self.cfg.get("immich_videos", 1):
                 self.immich.upload(path, taken, "video/mp4")
         except Exception as e:
             log.warning("No clip: %s", e)
@@ -431,10 +447,7 @@ class Vigilante:
                 if not error and clean:
                     self.cfg.update(clean)
                     self.cfg["_updated"] = float(body["updated"])
-                    path = Path(self.cfg["_settings_path"])
-                    saved = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
-                    saved.update(clean, _updated=self.cfg["_updated"])
-                    path.write_text(json.dumps(saved, indent=2))
+                    save_options(self.cfg)
                     log.info("Shared settings updated from the other server: %s", ", ".join(sorted(clean)))
             if self.tokens.merge(body.get("phones", [])):
                 log.info("Phone list updated from the other server")
@@ -535,7 +548,7 @@ def make_handler(app):
             if self.path == "/health":
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
                                                                   "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)),
-                                                                  "immich_upload": int(app.cfg.get("immich_upload", 1))}).encode())
+                                                                  "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
             if self.path == "/":
@@ -590,14 +603,10 @@ def make_handler(app):
                 clean, error = validate_settings(self.json_body())
                 if error:
                     return self.reply(400, json.dumps({"error": error}).encode())
-                path = Path(app.cfg["_settings_path"])
-                saved = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
-                saved.update(clean)
+                app.cfg.update(clean)
                 if any(k in SYNC_KEYS for k in clean):
                     app.cfg["_updated"] = time.time()
-                saved["_updated"] = app.cfg["_updated"]
-                path.write_text(json.dumps(saved, indent=2))
-                app.cfg.update(clean)
+                save_options(app.cfg)
                 if any(k in SYNC_KEYS for k in clean):
                     threading.Thread(target=app.sync_once, daemon=True).start()
                 log.info("Settings changed from the admin page: %s", ", ".join(sorted(clean)))
@@ -639,6 +648,7 @@ def main():
         handlers=[logging.StreamHandler(), RotatingFileHandler(HERE / "vigilante.log", maxBytes=500_000, backupCount=1, encoding="utf-8")],
     )
     app = Vigilante(load_config(args.config))
+    save_options(app.cfg)  # options.json always exists and is complete
     for target in (app.supervise, app.listen, app.cleanup, app.sync_loop):
         threading.Thread(target=target, daemon=True).start()
     extra = app.cfg["admin_port"]
