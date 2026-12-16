@@ -31,7 +31,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 
 # Settings the admin page may change; they are saved in settings.json next to config.json
 EDITABLE = {
@@ -44,11 +44,12 @@ EDITABLE = {
     "snapshot_stream": ("choice", ("stream0", "stream1"), None),
     "clip_stream": ("choice", ("stream0", "stream1"), None),
     "home_mode": ("int", 0, 1),
+    "immich_upload": ("int", 0, 1),
 }
 
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "immich_upload")
 
 
 def validate_settings(data):
@@ -100,6 +101,7 @@ def load_config(path):
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
+    cfg.setdefault("immich_upload", 1)
     cfg.setdefault("takeover_after_seconds", 120)
     cfg["camera"].setdefault("rtsp_port", 8554)
     return cfg
@@ -276,6 +278,9 @@ class Vigilante:
         threading.Thread(target=self.handle, args=(kind,), daemon=True).start()
 
     def handle(self, kind):
+        if self.cfg.get("home_mode"):
+            log.info("Home mode on: no photo, no video, no upload, no push (%s)", kind)
+            return
         taken = datetime.datetime.now().astimezone()
         time.sleep(float(self.cfg["photo_delay_seconds"]))  # the person is usually still entering the frame
         folder = self.photos / taken.strftime("%Y-%m-%d")
@@ -295,7 +300,7 @@ class Vigilante:
                 data["thumb"] = thumb  # a tiny copy inside the push, so the phone shows something even away from home
         self.recent = (self.recent + [data])[-50:]
         self.notify(data)
-        if path and self.immich:
+        if path and self.immich and self.cfg.get("immich_upload", 1):
             try:
                 self.immich.upload(path, taken)
             except Exception as e:
@@ -342,7 +347,7 @@ class Vigilante:
             path = folder / f"{taken.strftime('%H-%M-%S')}_{secrets.token_hex(3)}.mp4"
             self.record_clip(path)
             log.info("Clip %s (%d KB)", path.name, path.stat().st_size // 1024)
-            if self.immich:
+            if self.immich and self.cfg.get("immich_upload", 1):
                 self.immich.upload(path, taken, "video/mp4")
         except Exception as e:
             log.warning("No clip: %s", e)
@@ -528,7 +533,9 @@ def make_handler(app):
             if not self.allowed():
                 return
             if self.path == "/health":
-                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION}).encode())
+                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)),
+                                                                  "immich_upload": int(app.cfg.get("immich_upload", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
             if self.path == "/":

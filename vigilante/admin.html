@@ -17,7 +17,7 @@
 <div id="status"><small>Cargando…</small></div>
 
 <h2>Modo casa</h2>
-<div class="card"><small>Con el modo casa activado no se manda ningún aviso a los móviles (las fotos y vídeos siguen yendo a Immich). Se copia al otro servidor y es el mismo botón «Modo casa» de la app.</small><br><button id="home" onclick="toggleHome()"></button></div>
+<div class="card"><small>Con el modo casa activado el servidor no hace fotos ni vídeos, no sube nada a Immich y no manda avisos. Con él desactivado, funciona todo según las opciones de abajo. Se copia al otro servidor y es el mismo botón «Modo casa» de la app.</small><br><button id="home" onclick="toggleHome()"></button></div>
 
 <h2>Parámetros</h2>
 <div class="card" id="form"></div>
@@ -33,7 +33,7 @@
 <div class="card" id="events"></div>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_upload'];
 let homeMode=0;
 const FIELDS=[
  ['name','Nombre de este servidor (sale en la notificación)','text',null],
@@ -44,6 +44,7 @@ const FIELDS=[
  ['takeover_after_seconds','Segundos sin respuesta del principal antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
  ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
  ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
+ ['immich_upload','Subir fotos y vídeos a Immich (si el modo casa está desactivado)','select',[['1','Sí'],['0','No']]],
 ];
 const $=id=>document.getElementById(id);
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}

@@ -1,5 +1,6 @@
 package app.mirilla
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -39,14 +40,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+/** Colores sobrios, al estilo de las apps de Apple: negro suave, grises y un azul claro como acento. */
+private val MirillaColors = darkColorScheme(
+    primary = Color(0xFF0A84FF), onPrimary = Color.White,
+    secondaryContainer = Color(0xFF3A3A3C), onSecondaryContainer = Color.White,
+    background = Color(0xFF000000), onBackground = Color.White,
+    surface = Color(0xFF1C1C1E), onSurface = Color.White,
+    surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFFD1D1D6),
+)
+
 @Composable
 fun App() {
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    MaterialTheme(colorScheme = MirillaColors) {
         Surface(Modifier.fillMaxSize()) {
           Box(Modifier.fillMaxSize()) {
             var config by remember { mutableStateOf(ConfigStore.load()) }
@@ -149,10 +160,10 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
 
 @Composable
 private fun RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) {
+    FilledTonalButton(onClick = onClick, Modifier.weight(1f), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null, Modifier.size(28.dp))
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+            Icon(icon, contentDescription = null, Modifier.size(32.dp))
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

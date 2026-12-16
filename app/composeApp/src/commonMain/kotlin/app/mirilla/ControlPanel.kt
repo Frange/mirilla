@@ -61,13 +61,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Un botón de la rejilla. [help] se muestra debajo al pulsarlo. */
-internal class Tile(
+internal data class Tile(
     val icon: ImageVector,
     val label: String,
     val active: Boolean,
@@ -118,7 +119,7 @@ fun ControlPanel(
         } else if (controller.connected == null) {
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
-            PtzPad(onMove = controller::move, onStop = controller::stop, onHome = { controller.goHome { help = it } })
+            PtzPad(big = !full, onMove = controller::move, onStop = controller::stop, onHome = { controller.goHome { help = it } })
             if (controller.homeStatus.isNotEmpty()) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,11 +137,12 @@ fun ControlPanel(
                     }
                 }
             }
-            TileGrid(tiles(controller, full, alertsTile) { help = it }, Modifier.fillMaxWidth())
+            TileGrid(tiles(controller, full, alertsTile) { help = it }, big = !full, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
+                style = if (full) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
             )
         }
         Text("Mirilla $APP_VERSION", style = MaterialTheme.typography.labelSmall)
@@ -204,21 +206,27 @@ private fun tiles(
     toggle(Dp.WDR, Icons.Filled.WbSunny, "Contraluz", "Compensa zonas muy claras y muy oscuras (WDR)")
 }.let { all ->
     // Modo básico: solo lo esencial
-    if (full) all else all.filter { tile -> BASIC_TILES.any { tile.label.startsWith(it) } }
+    if (full) all else all.filter { tile -> BASIC_TILES.any { tile.label.startsWith(it) } }.map {
+        when {
+            it.label.startsWith("Sensib.") -> it.copy(label = it.label.replace("Sensib.", "Sensibilidad"))
+            it.label.startsWith("Oído") -> it.copy(label = it.label.replace("Oído", "Sensib. sonido"))
+            else -> it
+        }
+    }
 }
 
 private val BASIC_TILES = listOf("Modo casa", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable
-private fun TileGrid(tiles: List<Tile>, modifier: Modifier) {
+private fun TileGrid(tiles: List<Tile>, big: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier) {
-        val columns = (maxWidth / 72.dp).toInt().coerceIn(3, 8)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val columns = if (big) (maxWidth / 110.dp).toInt().coerceIn(2, 4) else (maxWidth / 72.dp).toInt().coerceIn(3, 8)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
             tiles.chunked(columns).forEach { row ->
                 // Toda la fila toma la altura del botón más alto (letra grande del sistema)
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { tile -> TileButton(tile, Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp)) }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
+                    row.forEach { tile -> TileButton(tile, big, Modifier.weight(1f).fillMaxHeight().heightIn(min = if (big) 96.dp else 66.dp)) }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -227,9 +235,32 @@ private fun TileGrid(tiles: List<Tile>, modifier: Modifier) {
 }
 
 @Composable
-private fun TileButton(tile: Tile, modifier: Modifier) {
+private fun TileButton(tile: Tile, big: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val content = if (tile.active) colors.onPrimary else colors.onSurface
+    if (big) {
+        // Modo básico: letra grande, título y estado en claro («Activado» / «Desactivado»)
+        val title = tile.label.substringBefore(": ")
+        val state = when {
+            ": " in tile.label -> tile.label.substringAfter(": ").replaceFirstChar { it.uppercase() }
+            title == "Sirena" -> if (tile.active) "Sonando" else "Probar"
+            else -> if (tile.active) "Activado" else "Desactivado"
+        }
+        Column(
+            modifier.clip(RoundedCornerShape(20.dp))
+                .background(if (tile.active) colors.primary else colors.surfaceVariant)
+                .clickable(onClick = tile.onClick)
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(tile.icon, contentDescription = null, Modifier.size(36.dp), tint = content)
+            Spacer(Modifier.height(4.dp))
+            Text(title, color = content, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(state, color = content.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Column(
         modifier.clip(RoundedCornerShape(12.dp))
             .background(if (tile.active) colors.primary else colors.surfaceVariant)
@@ -249,13 +280,13 @@ private fun TileButton(tile: Tile, modifier: Modifier) {
 
 /** Cruceta compacta: la cámara se mueve mientras se mantiene pulsada. En el centro, ir a la posición base. */
 @Composable
-private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> Unit) {
+private fun PtzPad(big: Boolean, onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> Unit) {
     @Composable
     fun arrow(icon: ImageVector, label: String, direction: String) {
         val move by rememberUpdatedState(onMove)
         val stop by rememberUpdatedState(onStop)
         Box(
-            Modifier.size(40.dp)
+            Modifier.size(if (big) 68.dp else 40.dp)
                 .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                 .pointerInput(direction) {
                     detectTapGestures(onPress = {
@@ -268,15 +299,15 @@ private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> U
                     })
                 },
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = label, Modifier.size(28.dp)) }
+        ) { Icon(icon, contentDescription = label, Modifier.size(if (big) 44.dp else 28.dp)) }
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         arrow(Icons.Filled.KeyboardArrowUp, "Arriba", "0")
         Row(verticalAlignment = Alignment.CenterVertically) {
             arrow(Icons.Filled.KeyboardArrowLeft, "Izquierda", "6")
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onHome), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Home, contentDescription = "Ir a la posición base")
+            Box(Modifier.size(if (big) 68.dp else 40.dp).clip(CircleShape).clickable(onClick = onHome), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Home, contentDescription = "Ir a la posición base", Modifier.size(if (big) 36.dp else 24.dp))
             }
             arrow(Icons.Filled.KeyboardArrowRight, "Derecha", "2")
         }

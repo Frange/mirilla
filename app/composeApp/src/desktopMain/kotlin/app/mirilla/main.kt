@@ -13,6 +13,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 fun main() = application {
     val state = rememberWindowState(width = 1200.dp, height = 760.dp)
@@ -37,6 +40,10 @@ fun main() = application {
             leave
         },
     ) {
-        App()
+        // En el ordenador todo se ve pequeño: se amplía un tercio (iconos, botones y letras)
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density * 1.35f, density.fontScale)) {
+            App()
+        }
     }
 }
