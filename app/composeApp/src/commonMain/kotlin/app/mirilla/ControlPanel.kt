@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -89,7 +90,13 @@ fun ControlPanel(
     var alertsOn by remember { mutableStateOf(ConfigStore.alertsOn) }
     val panelScope = rememberCoroutineScope()
     // Se confirma con los servidores si este móvil recibe los avisos
-    LaunchedEffect(alerts) { alerts?.mine?.invoke()?.let { alertsOn = it } }
+    // y se vuelve a preguntar cada pocos segundos: si se cambia desde otro móvil o desde la página admin, el botón se actualiza
+    LaunchedEffect(alerts) {
+        while (alerts != null) {
+            alerts.mine().let { if (it != null) alertsOn = it }
+            delay(5_000)
+        }
+    }
     val alertsTile = alerts?.let {
         val tip = if (alertsOn) "Modo casa desactivado: este móvil recibe los avisos de movimiento. Púlsalo si estás en casa para no recibirlos" else "Modo casa activado: este móvil no recibe avisos. Púlsalo para volver a recibirlos"
         Tile(Icons.Filled.Home, if (alertsOn) "Modo casa: no" else "Modo casa: sí", !alertsOn, tip) {

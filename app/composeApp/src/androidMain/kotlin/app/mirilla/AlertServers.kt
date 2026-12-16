@@ -35,8 +35,8 @@ internal object AlertServers {
 
     private fun alive(base: String): Boolean = runCatching {
         val connection = (URL("$base/health").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 400
-            readTimeout = 1_500
+            connectTimeout = 1_200  // por la VPN (WireGuard) la respuesta tarda más que en el wifi
+            readTimeout = 2_500
         }
         (connection.responseCode == 200).also { connection.disconnect() }
     }.getOrDefault(false)
