@@ -41,6 +41,7 @@ def load_config(path):
     cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
     cfg.setdefault("photos_dir", str(HERE / "fotos"))
     cfg.setdefault("keep_days", 90)           # 0 = never delete
+    cfg.setdefault("photo_delay_seconds", 2)  # wait this long after the detection before taking the photo
     cfg.setdefault("quiet_seconds", 60)       # minimum time between alerts
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("takeover_after_seconds", 120)
@@ -193,6 +194,7 @@ class Vigilante:
 
     def handle(self, kind):
         taken = datetime.datetime.now().astimezone()
+        time.sleep(float(self.cfg["photo_delay_seconds"]))  # the person is usually still entering the frame
         folder = self.photos / taken.strftime("%Y-%m-%d")
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{taken.strftime('%H-%M-%S')}_{secrets.token_hex(3)}.jpg"
