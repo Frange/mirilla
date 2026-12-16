@@ -30,6 +30,9 @@ class Alerts(
 @Composable
 expect fun rememberAlerts(onMessage: (String) -> Unit): Alerts?
 
+/** Direcciones de la red de casa que parecen una cámara (puerto de vídeo abierto). */
+expect suspend fun findCameras(): List<String>
+
 class FileActions(val save: (ByteArray) -> Unit, val open: () -> Unit)
 
 /** Diálogos del sistema para guardar y abrir el fichero de claves. */

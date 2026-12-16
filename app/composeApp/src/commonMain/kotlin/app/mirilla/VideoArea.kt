@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +54,8 @@ fun VideoArea(
     var aspect by remember { mutableFloatStateOf(16f / 9f) }
     var retry by remember { mutableIntStateOf(0) }
     var failures by remember { mutableIntStateOf(0) }
+    // Pasados 30 s sin ver el vídeo se deja de reintentar y sale un botón
+    var gaveUp by remember(config, reconnect) { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
     var wasPrivate by remember { mutableStateOf(false) }
     val privacy = controller?.privacy == true
@@ -67,7 +72,17 @@ fun VideoArea(
             visible = true
         }
     }
+    val playing = state == VideoState.Playing
+    LaunchedEffect(playing, gaveUp, privacy, visible) {
+        if (!playing && !gaveUp && !privacy && visible) {
+            delay(30_000)
+            gaveUp = true
+            broken = true
+            onBroken(true)
+        }
+    }
     LaunchedEffect(state, retry) {
+        if (gaveUp) return@LaunchedEffect
         if (state == VideoState.Playing) {
             failures = 0
             broken = false
@@ -88,7 +103,7 @@ fun VideoArea(
 
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(aspect)) {
-            if (visible) {
+            if (visible && !gaveUp) {
                 key(config, quality, reconnect, retry) {
                     VideoPlayer(
                         config, quality, muted, Modifier.fillMaxSize(),
@@ -105,11 +120,23 @@ fun VideoArea(
             failures > 0 -> "Reconectando…"
             else -> "Conectando…"
         }
-        if (message != null) Text(message, color = Color.White, modifier = Modifier.padding(24.dp))
+        if (message != null) Text(message, color = Color.White, modifier = Modifier.padding(24.dp), textAlign = TextAlign.Center)
         // Capa por encima del vídeo: recoge el doble toque y, si se puede mover la cámara, el arrastre
         val doubleTap by rememberUpdatedState(onDoubleTap)
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }) }) {
             if (canMove && controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.fillMaxSize())
+        }
+        if (gaveUp && !privacy) {
+            Button(
+                onClick = {
+                    gaveUp = false
+                    broken = false
+                    failures = 0
+                    state = VideoState.Connecting
+                    retry++
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            ) { Text("Reintentar") }
         }
     }
 }

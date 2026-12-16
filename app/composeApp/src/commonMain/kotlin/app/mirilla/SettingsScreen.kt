@@ -77,47 +77,74 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
         )
     }
 
+    val full = ConfigStore.fullMode
+    val firstRun = onCancel == null
+    var searching by remember { mutableStateOf(false) }
+    val alerts = if (full) rememberAlerts { message = it } else null
+
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 460.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Conexión con la cámara", style = MaterialTheme.typography.headlineSmall)
-            field(host, { host = it.trim() }, "Dirección IP de la cámara")
-            field(port, { port = it.filter(Char::isDigit) }, "Puerto RTSP", error = portNumber == null)
-            field(user, { user = it }, "Usuario")
-            field(password, { password = it }, "Contraseña ONVIF", secret = true)
-            Text("Control (opcional)", style = MaterialTheme.typography.titleMedium)
-            field(deviceId, { deviceId = it.trim() }, "Device ID de Tuya")
-            field(localKey, { localKey = it.trim() }, "Local key (16 caracteres)", secret = true,
-                error = localKey.isNotEmpty() && localKey.length != 16)
+            Text("Con la IP y la contraseña de la cámara ya se ve la imagen.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { field(host, { host = it.trim() }, "Dirección IP de la cámara") }
+                OutlinedButton(enabled = !searching, onClick = {
+                    searching = true
+                    message = "Buscando la cámara en tu wifi…"
+                    scope.launch {
+                        val found = findCameras()
+                        searching = false
+                        if (found.isEmpty()) {
+                            message = "No encuentro la cámara: conecta con el wifi de casa o escribe la IP"
+                        } else {
+                            host = found.first()
+                            message = if (found.size == 1) "Cámara encontrada" else "He puesto la primera de ${found.size} encontradas: ${found.joinToString()}"
+                        }
+                    }
+                }) { Text(if (searching) "Buscando…" else "Buscar") }
+            }
+            field(password, { password = it }, "Contraseña de la cámara", secret = true)
+            if (full) {
+                field(user, { user = it }, "Usuario (normalmente admin)")
+                field(port, { port = it.filter(Char::isDigit) }, "Puerto de vídeo (normalmente 8554)", error = portNumber == null)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = host.isNotBlank() && portNumber != null, onClick = { onSave(current()) }) { Text("Guardar") }
                 if (onCancel != null) TextButton(onClick = onCancel) { Text("Cancelar") }
             }
 
-            HorizontalDivider()
-            Text("Copiar a otro dispositivo", style = MaterialTheme.typography.titleMedium)
-            Text("Se copia toda la conexión, cifrada: IP, usuario, contraseña y claves. Al importar con la misma frase, se conecta directamente.", style = MaterialTheme.typography.bodySmall)
-            field(passphrase, { passphrase = it }, "Frase de cifrado (mínimo 8 caracteres)", secret = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = canShare, onClick = { run { files.save(sealConfig(current(), passphrase)) } }) {
-                    Text("Exportar fichero")
-                }
-                OutlinedButton(enabled = canShare, onClick = files.open) { Text("Importar fichero") }
-            }
-            field(server, { server = it.trim(); ConfigStore.server = server }, "Servidor de casa (IP del marco)")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = canShare && server.isNotBlank(), onClick = {
-                    run {
-                        uploadToServer(server, sealConfig(current(), passphrase))
-                        message = "Claves guardadas en el servidor"
+            if (full || firstRun) {
+                HorizontalDivider()
+                Text("Control de la cámara (opcional)", style = MaterialTheme.typography.titleMedium)
+                Text("Hace falta para mover la cámara y cambiar sus ajustes. Lo más fácil es copiarlo de otro dispositivo.", style = MaterialTheme.typography.bodySmall)
+                field(deviceId, { deviceId = it.trim() }, "Device ID de Tuya")
+                field(localKey, { localKey = it.trim() }, "Local key (16 caracteres)", secret = true,
+                    error = localKey.isNotEmpty() && localKey.length != 16)
+                Text("Copiar entre dispositivos", style = MaterialTheme.typography.titleMedium)
+                Text("Se copia toda la conexión, cifrada. Al importar con la misma frase, se conecta directamente.", style = MaterialTheme.typography.bodySmall)
+                field(passphrase, { passphrase = it }, "Frase de cifrado (mínimo 8 caracteres)", secret = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = canShare, onClick = { run { files.save(sealConfig(current(), passphrase)) } }) {
+                        Text("Exportar fichero")
                     }
-                }) { Text("Subir") }
-                OutlinedButton(enabled = canShare && server.isNotBlank(), onClick = {
-                    run { import(downloadFromServer(server)) }
-                }) { Text("Descargar") }
+                    OutlinedButton(enabled = canShare, onClick = files.open) { Text("Importar fichero") }
+                }
+                field(server, { server = it.trim(); ConfigStore.server = server }, "Servidor de casa (IP del marco)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = canShare && server.isNotBlank(), onClick = {
+                        run {
+                            uploadToServer(server, sealConfig(current(), passphrase))
+                            message = "Claves guardadas en el servidor"
+                        }
+                    }) { Text("Subir") }
+                    OutlinedButton(enabled = canShare && server.isNotBlank(), onClick = {
+                        run { import(downloadFromServer(server)) }
+                    }) { Text("Descargar") }
+                }
             }
-            val alerts = rememberAlerts { message = it }
             if (alerts != null) {
                 HorizontalDivider()
+                Text("Depuración", style = MaterialTheme.typography.headlineSmall)
                 PhonesSection(alerts)
             }
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)

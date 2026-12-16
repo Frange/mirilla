@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -117,8 +119,8 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
     Fullscreen(fullscreen, onExit = { fullscreen = false })
     val bar: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             BarButton(if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sin sonido" else "Sonido") {
                 muted = !muted
@@ -128,15 +130,14 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
                 quality = if (quality == Quality.HD) Quality.SD else Quality.HD
                 ConfigStore.quality = quality
             }
-            BarButton(Icons.Filled.Refresh, "Reconectar") { reconnect++ }
             if (full) {
                 BarButton(Icons.Filled.Settings, "Ajustes", onSettings)
-                BarButton(Icons.Filled.Lock, "Modo básico") {
+                BarButton(Icons.Filled.Lock, "Básico") {
                     full = false
                     ConfigStore.fullMode = false
                 }
             } else {
-                BarButton(Icons.Filled.LockOpen, "Modo completo") { asking = true }
+                BarButton(Icons.Filled.LockOpen, "Completo") { asking = true }
             }
         }
     }
@@ -175,11 +176,11 @@ internal fun LiveScreen(config: CameraConfig, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+private fun RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, Modifier.size(28.dp))
-            Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
