@@ -6,7 +6,7 @@
  body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:20px;height:100vh;display:flex;flex-direction:column;gap:16px;overflow:hidden}
  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap} h1{font-size:1.2rem;margin:0}
  main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1.3fr 1fr;gap:18px}
- section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:auto}
+ section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:hidden}
  h2{font-size:.85rem;margin:6px 0 0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
  small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.82rem}
  select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239aa0a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 8px}
@@ -22,11 +22,11 @@
  body{transition:background .4s} body.home{background:#12301f}
  #banner{display:none;background:#1f8a4c;color:#fff;font-weight:600;text-align:center;padding:10px 14px;border-radius:12px;font-size:1rem;letter-spacing:.02em}
  body.home #banner{display:block} body.home section{background:#193a28}
- #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:92px;gap:10px;flex:none}
- .tile{background:#2c2c2e;border-radius:16px;padding:6px;text-align:center;cursor:pointer;user-select:none;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px}
- .tile.on{background:#0a84ff} .tile .i{font-size:clamp(1.2rem,3.2vh,1.8rem);line-height:1.1} .tile b{font-size:clamp(.72rem,1.7vh,.95rem);line-height:1.15} .tile{gap:3px;border-radius:20px} .tile span{font-size:clamp(.68rem,1.5vh,.82rem);opacity:.8}
+ #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:10px;flex:1;min-height:0}
+ .tile{container-type:size;background:#2c2c2e;border-radius:16px;padding:6px;text-align:center;cursor:pointer;user-select:none;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px}
+ .tile.on{background:#0a84ff} .tile .i{font-size:34cqh;line-height:1.1} .tile b{font-size:15cqh;line-height:1.15} .tile{gap:3px;border-radius:20px} .tile span{font-size:12cqh;opacity:.8}
  .tile.off{opacity:.45;cursor:default}
- @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-template-rows:none;grid-auto-rows:110px;flex:none}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
+ @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-template-rows:none;grid-auto-rows:110px;flex:none}section{overflow:visible}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
 </style></head><body>
 <div id="banner">🏠 MODO CASA ACTIVADO · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso</div>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
