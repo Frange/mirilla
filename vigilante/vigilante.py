@@ -153,13 +153,13 @@ class Immich:
         self.album_id = found["id"]
         return self.album_id
 
-    def upload(self, path, taken):
+    def upload(self, path, taken, mime="image/jpeg"):
         stamp = taken.isoformat()
         with open(path, "rb") as f:
             r = requests.post(
                 f"{self.url}/api/assets", headers=self.headers, timeout=60,
                 data={"deviceAssetId": f"mirilla-{path.stem}", "deviceId": "mirilla", "fileCreatedAt": stamp, "fileModifiedAt": stamp},
-                files={"assetData": (path.name, f, "image/jpeg")},
+                files={"assetData": (path.name, f, mime)},
             )
         r.raise_for_status()
         asset = r.json()["id"]
@@ -177,6 +177,7 @@ class Vigilante:
         self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
         self.active = threading.Event()   # set while this machine is the one listening to the camera
         self.last_alert = 0.0
+        self.clip_lock = threading.Lock()
         self.pause_until = 0.0  # the app moves the camera: its own movement is not an event
         self.recent = []
 
@@ -214,6 +215,7 @@ class Vigilante:
                 self.immich.upload(path, taken)
             except Exception as e:
                 log.warning("Immich upload failed: %s", e)
+        self.clip(folder, taken)
 
     def thumbnail(self, path):
         """A very small JPEG as base64: a push message can carry at most ~4 KB in total."""
@@ -230,12 +232,40 @@ class Vigilante:
                 return encoded
         return None
 
+    def rtsp_url(self, stream):
+        c = self.cfg["camera"]
+        auth = f"{urllib.parse.quote(c['rtsp_user'], safe='')}:{urllib.parse.quote(c['rtsp_password'], safe='')}"
+        return f"rtsp://{auth}@{c['host']}:{c['rtsp_port']}/{stream}"
+
+    def record_clip(self, out):
+        """Records clip_seconds of video as a copy of the camera stream (no re-encoding, almost no CPU)."""
+        seconds = int(self.cfg["clip_seconds"])
+        source = self.cfg.get("clip_source") or self.rtsp_url(self.cfg.get("clip_stream", "stream0"))
+        cmd = [self.cfg.get("ffmpeg", "ffmpeg"), "-y", "-loglevel", "error"]
+        if source.startswith("rtsp"):
+            cmd += ["-rtsp_transport", "tcp"]
+        cmd += ["-i", source, "-t", str(seconds), "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", str(out)]
+        done = subprocess.run(cmd, timeout=seconds + 45, capture_output=True)
+        if done.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+            raise RuntimeError(f"ffmpeg exit {done.returncode}: {done.stderr.decode(errors='replace').strip()[-400:]}")
+
+    def clip(self, folder, taken):
+        """After the photo alert: a short video, saved and sent to Immich. One at a time."""
+        if not int(self.cfg.get("clip_seconds", 0)) or not self.clip_lock.acquire(blocking=False):
+            return
+        try:
+            path = folder / f"{taken.strftime('%H-%M-%S')}_{secrets.token_hex(3)}.mp4"
+            self.record_clip(path)
+            log.info("Clip %s (%d KB)", path.name, path.stat().st_size // 1024)
+            if self.immich:
+                self.immich.upload(path, taken, "video/mp4")
+        except Exception as e:
+            log.warning("No clip: %s", e)
+        finally:
+            self.clip_lock.release()
+
     def snapshot(self, out):
-        source = self.cfg.get("snapshot_source")  # for tests: any file or URL
-        if not source:
-            c = self.cfg["camera"]
-            auth = f"{urllib.parse.quote(c['rtsp_user'], safe='')}:{urllib.parse.quote(c['rtsp_password'], safe='')}"
-            source = f"rtsp://{auth}@{c['host']}:{c['rtsp_port']}/{self.cfg['snapshot_stream']}"
+        source = self.cfg.get("snapshot_source") or self.rtsp_url(self.cfg["snapshot_stream"])
         cmd = [self.cfg.get("ffmpeg", "ffmpeg"), "-y", "-loglevel", "error"]
         if source.startswith("rtsp"):
             cmd += ["-rtsp_transport", "tcp"]

@@ -11,5 +11,6 @@
   "fcm": { "service_account": "firebase-service-account.json" },
   "photos_dir": "fotos",
   "keep_days": 0,
+  "clip_seconds": 0,
   "immich": { "url": "http://192.168.X.X:2283", "api_key": "IMMICH_API_KEY", "album": "Mirilla" }
 }
