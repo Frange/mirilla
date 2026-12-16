@@ -7,21 +7,23 @@
 cd "$(dirname "$0")/.." || exit 1
 source tools/probar_aviso.local
 SRC=vigilante
+# One SSH connection reused for every step, so the password is asked once at most
+OPTS=(-o ControlMaster=auto -o ControlPath=/tmp/mirilla-%C -o ControlPersist=60)
 WHAT="${1:-all}"
 ok=0
 if [ "$WHAT" = all ] || [ "$WHAT" = rp ]; then
   echo "== Raspberry"
   for f in vigilante.py admin.html; do
-    ssh "$MIRILLA_RP_USER@$MIRILLA_RP" "cat > ~/mirilla-vigilante/$f" < "$SRC/$f" || ok=1
+    ssh "${OPTS[@]}" "$MIRILLA_RP_USER@$MIRILLA_RP" "cat > ~/mirilla-vigilante/$f" < "$SRC/$f" || ok=1
   done
-  ssh "$MIRILLA_RP_USER@$MIRILLA_RP" 'sudo systemctl restart mirilla-vigilante && sleep 3 && systemctl is-active mirilla-vigilante' || ok=1
+  ssh "${OPTS[@]}" "$MIRILLA_RP_USER@$MIRILLA_RP" 'sudo systemctl restart mirilla-vigilante && sleep 3 && systemctl is-active mirilla-vigilante' || ok=1
 fi
 if [ "$WHAT" = all ] || [ "$WHAT" = pc ]; then
   echo "== PC"
   for f in vigilante.py admin.html; do
-    scp -q "$SRC/$f" "$MIRILLA_PC_USER@$MIRILLA_PC:$MIRILLA_PC_DIR/$f" || ok=1
+    scp -q "${OPTS[@]}" "$SRC/$f" "$MIRILLA_PC_USER@$MIRILLA_PC:$MIRILLA_PC_DIR/$f" || ok=1
   done
-  ssh "$MIRILLA_PC_USER@$MIRILLA_PC" 'schtasks /end /tn "Mirilla watcher" & schtasks /run /tn "Mirilla watcher"' || ok=1
+  ssh "${OPTS[@]}" "$MIRILLA_PC_USER@$MIRILLA_PC" 'schtasks /end /tn "Mirilla watcher" & schtasks /run /tn "Mirilla watcher"' || ok=1
 fi
 echo "== Check (both should answer)"
 for h in "$MIRILLA_PC" "$MIRILLA_RP"; do sleep 2; curl -s -m 5 "http://$h:8771/health"; echo; done
