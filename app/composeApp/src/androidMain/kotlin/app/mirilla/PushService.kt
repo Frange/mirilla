@@ -21,7 +21,7 @@ class PushService : FirebaseMessagingService() {
         val data = message.data
         val title = data["title"] ?: "Se ha detectado movimiento"
         val time = data["time"].orEmpty()
-        val from = data["from"].orEmpty()
+        val from = data["origin"].orEmpty()
         // El aviso sale ya; si hay foto y llega a tiempo, lo completa
         Notifier.show(this, title, time, null, from)
         val photo = data["photo"] ?: return

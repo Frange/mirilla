@@ -165,7 +165,7 @@ class Vigilante:
         except Exception as e:  # the alert goes out even without a photo
             log.warning("No photo: %s", e)
             path = None
-        data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"], "from": self.cfg["name"]}
+        data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"], "origin": self.cfg["name"]}
         if path:
             data["photo"] = "/photo/" + path.relative_to(self.photos).as_posix()
         self.recent = (self.recent + [data])[-50:]
