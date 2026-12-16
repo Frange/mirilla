@@ -44,8 +44,15 @@ def main():
         sys.exit("The camera does not announce an ONVIF PTZ service: saved positions are not available this way")
     ptz = ptz.group(1).strip()
     profiles = soap(media, '<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>', user, password)
-    token = re.search(r'Profiles[^>]*token="([^"]+)"', profiles).group(1)
-    print(f"PTZ service: {ptz}  (profile {token})")
+    tokens = re.findall(r'Profiles[^>]*token="([^"]+)"', profiles)
+    print(f"PTZ service: {ptz}  (profiles: {', '.join(tokens)})")
+    nodes = None
+    try:
+        nodes = soap(ptz, f'<GetNodes xmlns="{PTZ}"/>', user, password)
+        print("Presets supported (max):", (re.search(r"MaximumNumberOfPresets>([^<]*)<", nodes) or [None, "?"])[1])
+    except Exception as e:
+        print("GetNodes failed:", e)
+    token = tokens[0]
 
     def call(body):
         try:
@@ -56,7 +63,18 @@ def main():
             sys.exit(f"The camera answered {e.code}: {reason.group(1) if reason else text[:200]}")
 
     if action == "listar":
-        xml = call(f'<GetPresets xmlns="{PTZ}"><ProfileToken>{token}</ProfileToken></GetPresets>')
+        xml = None
+        for candidate in tokens:
+            try:
+                xml = soap(ptz, f'<GetPresets xmlns="{PTZ}"><ProfileToken>{candidate}</ProfileToken></GetPresets>', user, password)
+                token = candidate
+                print(f"Profile {candidate}: answers")
+                break
+            except urllib.error.HTTPError as e:
+                reason = re.search(r"Text[^>]*>([^<]+)<", e.read().decode(errors="replace"))
+                print(f"Profile {candidate}: {e.code} {reason.group(1) if reason else ''}")
+        if xml is None:
+            sys.exit("No profile accepts PTZ presets")
         presets = re.findall(r'<[\w-]*:?Preset [^>]*token="([^"]+)"[^>]*>(.*?)</[\w-]*:?Preset>', xml, re.S)
         if not presets:
             print("The camera answers but has no saved positions (or does not report them).")
@@ -64,6 +82,8 @@ def main():
             name = re.search(r"Name>([^<]*)<", body)
             print(f"- token {token_}: {name.group(1) if name else '(no name)'}")
     elif action == "guardar":
+        token = argument.split(":")[0] if ":" in argument else token
+        argument = argument.split(":")[-1]
         xml = call(f'<SetPreset xmlns="{PTZ}"><ProfileToken>{token}</ProfileToken><PresetName>{argument or "Mirilla"}</PresetName></SetPreset>')
         print("Saved:", re.search(r"PresetToken>([^<]*)<", xml).group(1) if "PresetToken" in xml else xml[:200])
     elif action == "ir":
