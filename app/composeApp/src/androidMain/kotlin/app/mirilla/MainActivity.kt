@@ -23,6 +23,12 @@ class MainActivity : ComponentActivity() {
         appVisible.value = true
     }
 
+    override fun onDestroy() {
+        // Al cerrar la app del todo (no al girar la pantalla) el túnel se baja enseguida
+        if (isFinishing) RemoteTunnel.stop()
+        super.onDestroy()
+    }
+
     override fun onStop() {
         appVisible.value = false
         super.onStop()

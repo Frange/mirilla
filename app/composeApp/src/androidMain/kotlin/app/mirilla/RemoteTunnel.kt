@@ -32,6 +32,14 @@ internal object RemoteTunnel {
     @Volatile private var up = false
         set(value) { field = value; remoteActive = value; if (!value) lastTotal = 0L }
     private var lastTotal = 0L
+    private var hiddenSince = 0L
+
+    /** Baja el túnel ya (al cerrar la app). */
+    fun stop() {
+        if (!up) return
+        runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
+        up = false
+    }
 
     /** Suma a ConfigStore.remoteBytes lo que ha pasado por el túnel (lo que de verdad gasta el móvil). */
     fun meter() {
@@ -109,6 +117,13 @@ internal object RemoteTunnel {
      * (p. ej. se apagó el PC), prueba con el siguiente. [askPermission] pide el permiso de VPN de Android (una vez).
      */
     suspend fun update(context: Context, askPermission: suspend () -> Boolean) = withContext(Dispatchers.IO) {
+        // Con la app fuera de pantalla más de 30 s el túnel se baja y no se vuelve a subir hasta abrirla
+        if (!appVisible.value) {
+            if (hiddenSince == 0L) hiddenSince = System.currentTimeMillis()
+            if (System.currentTimeMillis() - hiddenSince > 30_000) stop()
+            return@withContext
+        }
+        hiddenSince = 0L
         val tunnels = stored()
         if (tunnels.isEmpty() || ConfigStore.wgPrivate.isBlank()) return@withContext
         val home = atHome()
