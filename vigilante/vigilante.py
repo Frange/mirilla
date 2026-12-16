@@ -30,7 +30,7 @@ TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una 
 
 
 def load_config(path):
-    cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     cfg.setdefault("port", 8771)
     cfg.setdefault("photos_dir", str(HERE / "fotos"))
     cfg.setdefault("keep_days", 90)           # 0 = never delete

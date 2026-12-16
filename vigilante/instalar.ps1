@@ -23,7 +23,7 @@ if (-not $ffmpegExe) { throw "ffmpeg is not installed: winget install Gyan.FFmpe
 # The task runs as SYSTEM, which does not see your PATH: store the full ffmpeg path in config.json
 $config = Get-Content config.json -Raw | ConvertFrom-Json
 $config | Add-Member -NotePropertyName ffmpeg -NotePropertyValue $ffmpegExe -Force
-$config | ConvertTo-Json -Depth 10 | Set-Content config.json -Encoding UTF8
+[IO.File]::WriteAllText("$PSScriptRoot\config.json", ($config | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
 & $pythonExe -m venv venv
 & .\venv\Scripts\pip.exe install -q -r requirements.txt
 $python = Join-Path $PSScriptRoot "venv\Scripts\pythonw.exe"
