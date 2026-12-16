@@ -47,6 +47,9 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         vpnAnswer?.complete(result.resultCode == Activity.RESULT_OK)
     }
     LaunchedEffect(Unit) {
+        while (true) { RemoteTunnel.meter(); kotlinx.coroutines.delay(3_000) }
+    }
+    LaunchedEffect(Unit) {
         while (true) {
             runCatching {
                 RemoteTunnel.provision()

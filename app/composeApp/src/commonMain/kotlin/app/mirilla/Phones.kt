@@ -33,6 +33,7 @@ private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>
     Triple("corner_tilt_s", "Esquina: arriba s", null),
     Triple("home_right_ms", "Base: derecha ms", null),
     Triple("home_down_ms", "Base: abajo ms", null),
+    Triple("remote_view_minutes", "Vídeo sin wifi: min", null),
     Triple("snapshot_stream", "Foto", listOf("stream0" to "HD", "stream1" to "SD")),
     Triple("clip_stream", "Vídeo", listOf("stream0" to "HD", "stream1" to "SD")),
 )

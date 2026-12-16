@@ -112,6 +112,16 @@ object ConfigStore {
         get() = settings.getInt("cornerTilt", 5)
         set(value) = settings.putInt("cornerTilt", value)
 
+    /** Minutos de vídeo seguidos permitidos fuera de casa (0 = sin límite); lo fija el servidor. */
+    var remoteMinutes: Int
+        get() = settings.getInt("remoteMinutes", 5)
+        set(value) = settings.putInt("remoteMinutes", value)
+
+    /** Datos móviles gastados por el túnel, en bytes, desde la última puesta a cero. */
+    var remoteBytes: Long
+        get() = settings.getLong("remoteBytes", 0L)
+        set(value) = settings.putLong("remoteBytes", value)
+
     /** Acceso remoto (túnel WireGuard solo de la app): clave privada de este móvil y lo que contestó el servidor. */
     var wgPrivate: String
         get() = settings.getString("wgPrivate", "")

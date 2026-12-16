@@ -30,6 +30,20 @@ internal object RemoteTunnel {
         override fun onStateChange(newState: Tunnel.State) {}
     }
     @Volatile private var up = false
+        set(value) { field = value; remoteActive = value; if (!value) lastTotal = 0L }
+    private var lastTotal = 0L
+
+    /** Suma a ConfigStore.remoteBytes lo que ha pasado por el túnel (lo que de verdad gasta el móvil). */
+    fun meter() {
+        if (!up) return
+        runCatching {
+            val stats = backend?.getStatistics(tunnel) ?: return
+            val total = stats.totalRx() + stats.totalTx()
+            val delta = if (total >= lastTotal) total - lastTotal else total
+            lastTotal = total
+            if (delta > 0) ConfigStore.remoteBytes = ConfigStore.remoteBytes + delta
+        }
+    }
     private var current = 0          // cuál de los túneles guardados se está usando
     private var misses = 0           // veces seguidas que los servidores no han contestado con el túnel levantado
     private var lastProvision = 0L

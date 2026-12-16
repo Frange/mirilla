@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.13.1"
+VERSION = "1.14.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -50,6 +50,7 @@ EDITABLE = {
     "corner_tilt_s": ("int", 1, 30),
     "home_right_ms": ("int", 0, 30000),
     "home_down_ms": ("int", 0, 30000),
+    "remote_view_minutes": ("int", 0, 120),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
 }
@@ -62,7 +63,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -134,6 +135,7 @@ def load_config(path):
     cfg.setdefault("corner_tilt_s", 5)
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
     cfg.setdefault("home_down_ms", 6500)    # ...and downwards; the app reads these
+    cfg.setdefault("remote_view_minutes", 5)  # video limit when the app is away from home (0 = no limit)
     cfg.setdefault("immich_photos", 1)
     cfg.setdefault("immich_videos", 1)
     cfg.setdefault("takeover_after_seconds", 120)
@@ -593,7 +595,12 @@ class Vigilante:
         """What this server sees: the phones that asked it something lately and its own tunnel devices."""
         now = time.time()
         lan = self.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
-        origins = {k: {"ip": ip, "age": int(now - t), "lan": ip.startswith(lan)} for k, (ip, t) in self.origins.items() if now - t < 3600}
+        # A phone that comes through a tunnel reaches us from the machine that hosts it (this one, via Docker, or the other server),
+        # never from its own address: those sources are not the home Wi-Fi even though they sit in the same /24
+        hosts = {self.cfg.get("public_url", "").split("//")[-1].split(":")[0]}
+        for peer in self.cfg.get("peers", []):
+            hosts.add(str(peer.get("url", peer) if isinstance(peer, dict) else peer).split("//")[-1].split(":")[0])
+        origins = {k: {"ip": ip, "age": int(now - t), "lan": ip.startswith(lan) and ip not in hosts and ip != "127.0.0.1"} for k, (ip, t) in self.origins.items() if now - t < 3600}
         return {"server": self.cfg["name"], "origins": origins, "wg": self.wg.listing() if self.wg else []}
 
     def net_all(self):
@@ -851,7 +858,7 @@ def make_handler(app):
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())

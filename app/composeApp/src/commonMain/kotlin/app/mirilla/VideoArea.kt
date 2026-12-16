@@ -57,6 +57,18 @@ fun VideoArea(
     // Pasados 30 s sin ver el vídeo se deja de reintentar y sale un botón
     var gaveUp by remember(config, reconnect) { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
+    // Fuera de casa el vídeo gasta datos del móvil: pasado el límite se para hasta que se confirme
+    var limitHit by remember { mutableStateOf(false) }
+    var session by remember { mutableIntStateOf(0) }
+    val away = remoteActive
+    LaunchedEffect(away, session) {
+        limitHit = false
+        val minutes = ConfigStore.remoteMinutes
+        if (away && minutes > 0) {
+            delay(minutes * 60_000L)
+            limitHit = true
+        }
+    }
     var wasPrivate by remember { mutableStateOf(false) }
     val privacy = controller?.privacy == true
 
@@ -73,8 +85,8 @@ fun VideoArea(
         }
     }
     val playing = state == VideoState.Playing
-    LaunchedEffect(playing, gaveUp, privacy, visible) {
-        if (!playing && !gaveUp && !privacy && visible) {
+    LaunchedEffect(playing, gaveUp, privacy, visible, limitHit) {
+        if (!playing && !gaveUp && !privacy && visible && !limitHit) {
             delay(30_000)
             gaveUp = true
             broken = true
@@ -103,7 +115,7 @@ fun VideoArea(
 
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(aspect)) {
-            if (visible && !gaveUp) {
+            if (visible && !gaveUp && !limitHit) {
                 key(config, quality, reconnect, retry) {
                     VideoPlayer(
                         config, quality, muted, Modifier.fillMaxSize(),
@@ -114,6 +126,7 @@ fun VideoArea(
         }
         val message = when {
             privacy -> "Modo privacidad activado"
+            limitHit -> "Vídeo parado para no gastar datos del móvil.\nHas usado ${formatBytes(ConfigStore.remoteBytes)} fuera de casa."
             !visible -> "Volviendo del modo privacidad…"
             broken -> CONNECTION_ERROR
             state == VideoState.Playing -> null
@@ -126,7 +139,12 @@ fun VideoArea(
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { doubleTap() }) }) {
             if (canMove && controller != null && controller.connected == true && !privacy && !broken) DragToMove(controller, Modifier.fillMaxSize())
         }
-        if (gaveUp && !privacy) {
+        if (limitHit && !privacy) {
+            Button(
+                onClick = { state = VideoState.Connecting; session++ },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            ) { Text("Seguir viendo ${ConfigStore.remoteMinutes} min más") }
+        } else if (gaveUp && !privacy) {
             Button(
                 onClick = {
                     gaveUp = false

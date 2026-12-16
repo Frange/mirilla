@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -153,6 +154,12 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                     Switch(auto, { auto = it; ConfigStore.autoHome = it })
                     Text("Volver sola a la posición base tras 30 s sin tocar la cámara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 }
+                HorizontalDivider()
+                Text("Datos móviles fuera de casa (túnel)", style = MaterialTheme.typography.titleMedium)
+                var used by remember { mutableStateOf(ConfigStore.remoteBytes) }
+                LaunchedEffect(Unit) { while (true) { used = ConfigStore.remoteBytes; kotlinx.coroutines.delay(2_000) } }
+                Text("Gastados: ${formatBytes(used)}. El vídeo se para solo a los ${ConfigStore.remoteMinutes} min (se cambia en admin) y pregunta para seguir.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { ConfigStore.remoteBytes = 0; used = 0 }) { Text("Poner el contador a cero") }
                 if (alerts != null) {
                     HorizontalDivider()
                     PhonesSection(alerts)
