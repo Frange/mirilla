@@ -323,6 +323,18 @@ class Vigilante:
             time.sleep(6 * 3600)
 
 
+SCRAMBLE_KEY = b"mirilla-home-v1"
+
+
+def scramble(data, nonce):
+    """XOR with a SHA-256 key stream: keeps the connection data from being read at a glance (not real security)."""
+    out = bytearray()
+    for i in range(0, len(data), 32):
+        block = hashlib.sha256(SCRAMBLE_KEY + nonce.encode() + str(i // 32).encode()).digest()
+        out += bytes(x ^ y for x, y in zip(data[i:i + 32], block))
+    return bytes(out)
+
+
 def make_handler(app):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
@@ -355,15 +367,6 @@ def make_handler(app):
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all())}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
-            if self.path == "/config":
-                # The camera connection for the apps: only for devices on the home network itself (not the VPN)
-                if not ipaddress.ip_address(self.client_address[0]).is_private:
-                    return self.send_error(403)
-                c = app.cfg["camera"]
-                return self.reply(200, json.dumps({
-                    "host": c["host"], "port": c["rtsp_port"], "user": c["rtsp_user"], "password": c["rtsp_password"],
-                    "deviceId": c["device_id"], "localKey": c["local_key"],
-                }).encode())
             if self.path == "/events":
                 return self.reply(200, json.dumps(app.recent).encode())
             if self.path.startswith("/photo/"):
@@ -385,6 +388,19 @@ def make_handler(app):
                 else:
                     app.tokens.remove(token)
                 return self.reply(200, b"{}")
+            if self.path == "/config":
+                # Camera connection for the apps: home network only, POST only, scrambled differently every time
+                if not ipaddress.ip_address(self.client_address[0]).is_private:
+                    return self.send_error(403)
+                nonce = str(self.json_body().get("n", ""))
+                if not (8 <= len(nonce) <= 64):
+                    return self.send_error(404)
+                c = app.cfg["camera"]
+                plain = json.dumps({
+                    "ip": c["host"], "port": c["rtsp_port"], "name": c["rtsp_user"], "alias": c["rtsp_password"],
+                    "ref": c["device_id"], "code": c["local_key"],
+                }).encode()
+                return self.reply(200, base64.b64encode(scramble(plain, nonce)), "text/plain")
             if self.path == "/phones":
                 body = self.json_body()
                 ident = str(body.get("id", ""))
