@@ -66,7 +66,10 @@ internal object Notifier {
             .setContentText(if (times.size > 1) "A las $hours" else if (picture != null && !preview) "A las $hours · toca para abrir la foto" else "A las $hours")
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
-        if (picture != null) {
+        if (picture == null) {
+            // Sin foto también se puede desplegar, para leer todas las horas
+            builder.setStyle(Notification.BigTextStyle().bigText("Avisos a las $hours" + if (times.size > 1) "\nÚltimo a las $time" else ""))
+        } else {
             builder.setLargeIcon(picture)
             builder.setStyle(Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?).setSummaryText(if (times.size > 1) "Última foto, a las $time. Avisos: $hours" else null))
         }
