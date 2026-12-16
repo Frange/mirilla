@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mirilla · servidor de avisos</title>
+<style>
+ body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:16px;max-width:760px;margin-inline:auto}
+ h1{font-size:1.3rem;margin:0 0 4px} h2{font-size:1rem;margin:22px 0 8px;color:#9ec1ff}
+ .card{background:#1e2127;border-radius:12px;padding:14px;margin-bottom:12px}
+ label{display:block;margin:10px 0 3px;font-size:.9rem} small{color:#9aa0a8}
+ input,select{width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #3a3f47;background:#14161a;color:inherit;font-size:1rem}
+ button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:1rem;margin:10px 8px 0 0;cursor:pointer}
+ button.s{background:#3a3f47} .ok{color:#6fd08c} .bad{color:#ff8b8b}
+ .row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid #2b2f36}
+ .ev a{color:#9ec1ff}
+ img{width:96px;border-radius:6px;display:block}
+</style></head><body>
+<h1>Mirilla · <span id="name">…</span></h1>
+<div id="status"><small>Cargando…</small></div>
+
+<h2>Parámetros</h2>
+<div class="card" id="form"></div>
+<button onclick="save()">Guardar</button> <span id="msg"></span>
+
+<h2>Acciones</h2>
+<div class="card"><button class="s" onclick="testAlert()">Enviar aviso de prueba</button><br><small id="actmsg"></small></div>
+
+<h2>Móviles que reciben avisos</h2>
+<div class="card" id="phones"></div>
+
+<h2>Últimos avisos</h2>
+<div class="card" id="events"></div>
+
+<script>
+const FIELDS=[
+ ['name','Nombre de este servidor (sale en la notificación)','text',null],
+ ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto'],
+ ['photo_delay_seconds','Segundos de espera antes de hacer la foto','number','Para que la persona entre en el encuadre'],
+ ['clip_seconds','Segundos de vídeo que se graban y suben a Immich','number','0 = no grabar vídeo'],
+ ['keep_days','Días que este servidor guarda las fotos','number','0 = no borrar nunca'],
+ ['takeover_after_seconds','Segundos sin respuesta del principal antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
+ ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
+ ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
+];
+const $=id=>document.getElementById(id);
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function load(){
+ const d=await (await fetch('/admin/data')).json();
+ $('name').textContent=d.status.name;
+ $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos</small>`;
+ if(!$('form').children.length){
+  $('form').innerHTML=FIELDS.map(([k,t,type,extra])=>{
+   const hint=(type==='number'&&extra)?`<small>${extra}</small>`:'';
+   if(type==='select')return `<label>${t}<select id="f_${k}">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
+   return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');
+ }
+ FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
+ $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><input type="checkbox" style="width:auto" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)}<br><small>Visto: ${esc(p.seen||'—')}</small></span><button class="s" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+ $('events').innerHTML=d.events.length?d.events.slice().reverse().map(e=>`<div class="row ev"><span>${esc(e.title)}<br><small>${esc(e.time)} · ${esc(e.origin||'')}</small></span>${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<small>sin foto</small>'}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
+}
+async function save(){
+ const body={};FIELDS.forEach(([k,,type])=>{const v=$('f_'+k).value;body[k]=type==='number'?Number(v):v});
+ const r=await fetch('/admin/settings',{method:'POST',body:JSON.stringify(body)});
+ const t=await r.json().catch(()=>({}));
+ $('msg').innerHTML=r.ok?'<span class="ok">Guardado: se aplica ya</span>':`<span class="bad">${esc(t.error||'No se pudo guardar')}</span>`;
+ load();
+}
+async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
+async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
+async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
+load();setInterval(load,15000);
+</script></body></html>

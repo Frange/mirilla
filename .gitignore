@@ -36,3 +36,4 @@ tools/*.local
 immich.json
 vigilante.log
 *.log
+settings.json

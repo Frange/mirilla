@@ -31,12 +31,55 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
+# Settings the admin page may change; they are saved in settings.json next to config.json
+EDITABLE = {
+    "name": ("text", None, None),
+    "quiet_seconds": ("int", 0, 3600),
+    "photo_delay_seconds": ("int", 0, 30),
+    "clip_seconds": ("int", 0, 300),
+    "keep_days": ("int", 0, 3650),
+    "takeover_after_seconds": ("int", 20, 3600),
+    "snapshot_stream": ("choice", ("stream0", "stream1"), None),
+    "clip_stream": ("choice", ("stream0", "stream1"), None),
+}
+
+
+def validate_settings(data):
+    """Returns (clean values, error text)."""
+    clean = {}
+    for key, value in data.items():
+        if key not in EDITABLE:
+            continue
+        kind, low, high = EDITABLE[key]
+        if kind == "int":
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                return None, f"{key}: debe ser un número"
+            if not (low <= value <= high):
+                return None, f"{key}: entre {low} y {high}"
+        elif kind == "choice":
+            if value not in low:
+                return None, f"{key}: valor no válido"
+        else:
+            value = str(value).strip()[:40]
+            if not value:
+                return None, f"{key}: no puede estar vacío"
+        clean[key] = value
+    return clean, None
+
+
 def load_config(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     extra = Path(path).with_name("immich.json")  # optional, kept apart from config.json: it holds the Immich API key
     if extra.exists():
         data = json.loads(extra.read_text(encoding="utf-8-sig"))
         cfg["immich"] = data.get("immich", data)
+    cfg["_settings_path"] = str(Path(path).with_name("settings.json"))
+    overrides = Path(cfg["_settings_path"])
+    if overrides.exists():
+        clean, _ = validate_settings(json.loads(overrides.read_text(encoding="utf-8-sig")))
+        cfg.update(clean or {})
     cfg.setdefault("port", 8771)
     cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
     cfg.setdefault("photos_dir", str(HERE / "fotos"))
@@ -409,6 +452,15 @@ def make_handler(app):
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all())}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
+            if self.path in ("/admin", "/admin/"):
+                return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/admin/data":
+                settings = {k: app.cfg.get(k, "") for k in EDITABLE}
+                status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
+                          "phones": len(app.tokens.all())}
+                events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-10:]]
+                return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
+                                                   "phones": app.tokens.listing()}).encode())
             if self.path == "/events":
                 return self.reply(200, json.dumps(app.recent).encode())
             if self.path.startswith("/photo/"):
@@ -443,6 +495,17 @@ def make_handler(app):
                     "ref": c["device_id"], "code": c["local_key"],
                 }).encode()
                 return self.reply(200, base64.b64encode(scramble(plain, nonce)), "text/plain")
+            if self.path == "/admin/settings":
+                clean, error = validate_settings(self.json_body())
+                if error:
+                    return self.reply(400, json.dumps({"error": error}).encode())
+                path = Path(app.cfg["_settings_path"])
+                saved = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+                saved.update(clean)
+                path.write_text(json.dumps(saved, indent=2))
+                app.cfg.update(clean)
+                log.info("Settings changed from the admin page: %s", ", ".join(sorted(clean)))
+                return self.reply(200, b"{}")
             if self.path == "/pause":
                 seconds = max(0, min(int(self.json_body().get("seconds", 0)), 180))
                 app.pause_until = max(app.pause_until, time.time() + seconds)

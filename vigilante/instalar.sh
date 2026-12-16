@@ -11,7 +11,7 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"
 SSH=(ssh -o ControlMaster=auto -o "ControlPath=/tmp/vigilante-%C" -o ControlPersist=120)
 
 "${SSH[@]}" "$DESTINO" 'mkdir -p ~/mirilla-vigilante && cd ~/mirilla-vigilante && sudo apt-get install -y -q python3-venv ffmpeg >/dev/null && python3 -m venv venv'
-for f in vigilante.py requirements.txt; do
+for f in vigilante.py requirements.txt admin.html; do
   "${SSH[@]}" "$DESTINO" "cat > ~/mirilla-vigilante/$f" < "$AQUI/$f"
 done
 "${SSH[@]}" "$DESTINO" 'cat > ~/mirilla-vigilante/config.json && chmod 600 ~/mirilla-vigilante/config.json' < "$CONFIG"
