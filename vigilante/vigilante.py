@@ -31,7 +31,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 # Settings the admin page may change; they are saved in settings.json next to config.json
 EDITABLE = {
