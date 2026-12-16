@@ -12,6 +12,7 @@ import base64
 import datetime
 import ipaddress
 import hashlib
+import hmac
 import json
 import logging
 import secrets
@@ -32,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.10.0"
+VERSION = "1.12.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -410,6 +411,8 @@ class Vigilante:
         self.fcm = Fcm(cfg["fcm"]["service_account"])
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
         self.origins = {}
+        self.live_lock = threading.Lock()  # one live view at a time (the camera allows few RTSP sessions)
+        self.unlock_fails = {}
         self.wg = Wg(cfg["ddns"], Path(cfg["_settings_path"]).with_name("wg_peers.json")) if cfg.get("ddns") else None
         im = cfg.get("immich")
         self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
@@ -763,9 +766,45 @@ def make_handler(app):
         def json_body(self, limit=4096):
             return json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), limit)) or b"{}")
 
+        def stream_live(self):
+            """Live video for the admin page: the camera's stream re-packed as fragmented MP4 (video copied, audio to AAC)."""
+            if not app.live_lock.acquire(blocking=False):
+                return self.send_error(503)
+            proc = None
+            try:
+                source = app.cfg.get("live_source") or app.rtsp_url(app.cfg.get("live_stream", "stream1"))
+                cmd = [app.cfg.get("ffmpeg", "ffmpeg"), "-loglevel", "error"]
+                if source.startswith("rtsp"):
+                    cmd += ["-rtsp_transport", "tcp"]
+                cmd += ["-i", source, "-c:v", "copy", "-c:a", "aac", "-b:a", "48k", "-f", "mp4",
+                        "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-"]
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                end = time.time() + 600  # stops by itself after 10 minutes
+                while time.time() < end:
+                    chunk = proc.stdout.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            except Exception as e:
+                log.warning("Live view failed: %s", e)
+            finally:
+                if proc is not None:
+                    proc.kill()
+                    proc.wait()
+                app.live_lock.release()
+
         def do_GET(self):
             if not self.allowed():
                 return
+            if self.path.split("?")[0] == "/admin/live.mp4":
+                return self.stream_live()
             if self.path.split("?")[0] == "/health":
                 who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
                 if who and len(who) <= 20:
@@ -839,6 +878,20 @@ def make_handler(app):
                     "ref": c["device_id"], "code": c["local_key"],
                 }).encode()
                 return self.reply(200, base64.b64encode(scramble(plain, nonce)), "text/plain")
+            if self.path == "/debug/unlock":
+                # The app asks here whether a debug code is right: the code lives only in config.json ("debug_code")
+                ip = self.client_address[0]
+                now = time.time()
+                app.unlock_fails[ip] = [t for t in app.unlock_fails.get(ip, []) if now - t < 60]
+                if len(app.unlock_fails[ip]) >= 5:
+                    return self.send_error(429)
+                wanted = str(app.cfg.get("debug_code", ""))
+                given = str(self.json_body().get("code", "")).strip()
+                if wanted and hmac.compare_digest(wanted.encode(), given.encode()):
+                    return self.reply(200, b"{}")
+                app.unlock_fails[ip].append(now)
+                log.warning("Wrong debug code from %s", ip)
+                return self.send_error(403)
             if self.path in ("/wg/register", "/wg/revoke"):
                 if app.wg is None:
                     return self.send_error(404)

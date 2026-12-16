@@ -22,5 +22,6 @@
   },
   "peers": [
     "http://192.168.X.X:8771"
-  ]
+  ],
+  "debug_code": "CHOOSE-A-CODE"
 }

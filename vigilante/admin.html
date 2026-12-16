@@ -18,15 +18,27 @@
  #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
+ body{transition:background .4s} body.home{background:#12301f}
+ #banner{display:none;background:#1f8a4c;color:#fff;font-weight:600;text-align:center;padding:10px 14px;border-radius:12px;font-size:1rem;letter-spacing:.02em}
+ body.home #banner{display:block} body.home section{background:#193a28}
  @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
  #tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
- .tile{background:#2c2c2e;border-radius:16px;padding:12px 6px;text-align:center;cursor:pointer;user-select:none;aspect-ratio:1/1;display:flex;flex-direction:column;justify-content:center;gap:2px}
- .tile.on{background:#0a84ff} .tile .i{font-size:2.6rem;line-height:1.1} .tile b{font-size:.95rem;line-height:1.15} .tile{gap:6px;border-radius:20px} .tile span{font-size:.82rem;opacity:.8}
+ .tile{background:#2c2c2e;border-radius:16px;padding:8px 6px;text-align:center;cursor:pointer;user-select:none;aspect-ratio:1.3/1;display:flex;flex-direction:column;justify-content:center;gap:2px}
+ .tile.on{background:#0a84ff} .tile .i{font-size:2.2rem;line-height:1.1} .tile b{font-size:.95rem;line-height:1.15} .tile{gap:6px;border-radius:20px} .tile span{font-size:.82rem;opacity:.8}
  .tile.off{opacity:.45;cursor:default}
 </style></head><body>
+<div id="banner">🏠 MODO CASA ACTIVADO · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso</div>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
+  <div id="livebox">
+   <video id="live" muted playsinline style="width:100%;aspect-ratio:16/9;max-height:30vh;background:#000;border-radius:14px;display:block"></video>
+   <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
+    <button class="s" id="playbtn" onclick="togglePlay()">⏸ Parar</button>
+    <button class="s" id="mutebtn" onclick="toggleMute()">🔇 Sin sonido</button>
+    <small id="livemsg"></small>
+   </div>
+  </div>
   <h2>Básico</h2>
   <div id="tiles"></div>
   <small id="camnote"></small>
@@ -114,6 +126,7 @@ function tileState(id){const d=cam.dps,v=k=>d[k];
   case 'speaker':return [false,v('160')!==undefined?'Volumen '+v('160'):'?'];
  }}
 function renderTiles(){
+ document.body.classList.toggle('home',!!homeMode);
  $('tiles').innerHTML=TILES.map(([id,ic,t])=>{const [on,st]=tileState(id);const off=id!=='home'&&!cam.ok;
   return `<div class="tile${on?' on':''}${off?' off':''}" onclick="tap('${id}')"><div class="i">${ic}</div><b>${t}</b><span>${off?'—':st}</span></div>`}).join('');
  $('camnote').textContent=cam.ok?'':'La cámara no responde ahora mismo.';
@@ -134,10 +147,22 @@ async function loadWg(){
  }catch(e){}
 }
 async function revokeWg(id){if(confirm('¿Quitar el acceso remoto de este dispositivo? Volverá a tenerlo al abrir la app en casa.')){await fetch('/wg/revoke',{method:'POST',body:JSON.stringify({id})});loadWg()}}
+// Live video (stops when the page is hidden so it does not keep the camera busy)
+let playing=false;
+function liveUi(){$('playbtn').textContent=playing?'⏸ Parar':'▶ Reproducir';$('mutebtn').textContent=$('live').muted?'🔇 Sin sonido':'🔊 Con sonido'}
+function playLive(){const v=$('live');$('livemsg').textContent='Conectando…';v.src='/admin/live.mp4?'+Date.now();v.play().catch(()=>{});playing=true;liveUi()}
+function stopLive(msg){const v=$('live');v.pause();v.removeAttribute('src');v.load();playing=false;$('livemsg').textContent=msg||'';liveUi()}
+function togglePlay(){playing?stopLive():playLive()}
+function toggleMute(){const v=$('live');v.muted=!v.muted;liveUi()}
+$('live').addEventListener('playing',()=>{$('livemsg').textContent=''});
+$('live').addEventListener('error',()=>{if(playing)stopLive('Sin señal: otra vista abierta o la cámara no responde')});
+$('live').addEventListener('ended',()=>stopLive('El vídeo se ha parado'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing){stopLive();window._resume=true}}else if(window._resume){window._resume=false;playLive()}});
+window.addEventListener('pagehide',()=>{if(playing)stopLive()});
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
 async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
-load();loadCamera();loadWg();setInterval(load,30000);setInterval(loadCamera,10000);setInterval(loadWg,30000);
+load();loadCamera();loadWg();playLive();setInterval(load,30000);setInterval(loadCamera,10000);setInterval(loadWg,30000);
 // Waits for the server to say something changed (another server, an app or this page) and refreshes at once
 (async function watch(){for(;;){try{const j=await (await fetch('/admin/wait?v='+rev)).json();if(j.v!==rev){await load()}}catch(e){await new Promise(r=>setTimeout(r,5000))}}})();
 </script></body></html>

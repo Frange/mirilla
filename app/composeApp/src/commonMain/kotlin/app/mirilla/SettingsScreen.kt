@@ -81,19 +81,34 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
     if (asking) {
         var code by remember { mutableStateOf("") }
         var wrong by remember { mutableStateOf(false) }
+        var checking by remember { mutableStateOf(false) }
+        var offline by remember { mutableStateOf(false) }
+        val askScope = rememberCoroutineScope()
+        // El código no está en la app: lo comprueba el servidor de casa
         fun unlock() {
-            if (code.trim() == DEBUG_CODE) {
-                ConfigStore.fullMode = true
-                asking = false
-                page = 1
-            } else {
-                wrong = true
+            if (checking) return
+            checking = true
+            askScope.launch {
+                val result = runCatching { unlockDebug(code.trim()) }.getOrNull()
+                checking = false
+                when (result) {
+                    true -> { ConfigStore.fullMode = true; asking = false; page = 1 }
+                    false -> wrong = true
+                    null -> offline = true
+                }
             }
         }
         AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text("Depuración") },
-            text = { field(code, { code = it; wrong = false }, "Contraseña", secret = true, error = wrong) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    field(code, { code = it; wrong = false; offline = false }, "Contraseña", secret = true, error = wrong)
+                    if (wrong) Text("Contraseña incorrecta", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (offline) Text("Hace falta estar conectado a los servidores de casa (wifi o túnel)", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (checking) Text("Comprobando…", style = MaterialTheme.typography.bodySmall)
+                }
+            },
             confirmButton = { TextButton(onClick = ::unlock) { Text("Entrar") } },
             dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancelar") } },
         )
@@ -151,5 +166,3 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
     }
 }
 
-/** Contraseña de la depuración: solo evita toqueteos, no protege nada importante. */
-private const val DEBUG_CODE = "kilo"

@@ -134,6 +134,12 @@ internal object AlertServers {
         (known().ifEmpty { discover() }).map { post("$it/admin/settings", body.toString()) }.any { it }
     }
 
+    /** El código de depuración lo comprueba el servidor: cierto/falso, o null si ninguno contesta. */
+    suspend fun unlock(code: String): Boolean? {
+        val servers = withContext(Dispatchers.IO) { known().ifEmpty { discover() } }
+        return unlockDebugJvm(code, servers)
+    }
+
     /** Cierto si alguno de los servidores de casa contesta ahora mismo. */
     suspend fun anyAlive(): Boolean = withContext(Dispatchers.IO) {
         coroutineScope { known().map { async { alive(it) } }.awaitAll().any { it } }

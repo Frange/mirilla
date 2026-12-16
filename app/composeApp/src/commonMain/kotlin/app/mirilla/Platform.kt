@@ -51,6 +51,9 @@ expect fun pauseAlerts(seconds: Int)
 /** La conexión de la cámara, pedida a los servidores de casa si se está en su wifi; null si no se encuentran. */
 expect suspend fun fetchHomeConfig(): CameraConfig?
 
+/** Pregunta a los servidores de casa si el código de depuración es el bueno: cierto/falso, o null si ninguno contesta. */
+expect suspend fun unlockDebug(code: String): Boolean?
+
 /** Direcciones de la red de casa que parecen una cámara (puerto de vídeo abierto). */
 expect suspend fun findCameras(): List<String>
 

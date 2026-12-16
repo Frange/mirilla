@@ -51,6 +51,31 @@ private fun httpPost(url: String, body: String): String? = runCatching {
     }
 }.getOrNull()
 
+/** Código de depuración comprobado por los servidores de casa (cierto/falso; null si ninguno contesta). */
+internal suspend fun unlockDebugJvm(code: String, known: List<String>? = null): Boolean? = withContext(Dispatchers.IO) {
+    var answered = false
+    for (server in known ?: homeServers.ifEmpty { findHomeServers() }) {
+        val status = runCatching {
+            val connection = (URL("$server/debug/unlock").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 3_000
+                readTimeout = 4_000
+            }
+            try {
+                val body = kotlinx.serialization.json.buildJsonObject { put("code", kotlinx.serialization.json.JsonPrimitive(code)) }.toString()
+                connection.outputStream.use { it.write(body.encodeToByteArray()) }
+                connection.responseCode
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+        if (status == 200) return@withContext true
+        if (status != null) answered = true
+    }
+    if (answered) false else null
+}
+
 @Volatile private var homeServers: List<String> = emptyList()
 
 /** Pide a los servidores de casa conocidos que no avisen durante [seconds] segundos. */
