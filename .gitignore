@@ -32,3 +32,4 @@ vigilante/data/
 __pycache__/
 vigilante/firebase-service-account.json
 instalacion-casa/
+tools/*.local
