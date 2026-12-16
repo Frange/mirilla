@@ -32,6 +32,7 @@ TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una 
 def load_config(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     cfg.setdefault("port", 8771)
+    cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
     cfg.setdefault("photos_dir", str(HERE / "fotos"))
     cfg.setdefault("keep_days", 90)           # 0 = never delete
     cfg.setdefault("quiet_seconds", 60)       # minimum time between alerts
@@ -163,7 +164,7 @@ class Vigilante:
         except Exception as e:  # the alert goes out even without a photo
             log.warning("No photo: %s", e)
             path = None
-        data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"]}
+        data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"], "from": self.cfg["name"]}
         if path:
             data["photo"] = "/photo/" + path.relative_to(self.photos).as_posix()
         self.recent = (self.recent + [data])[-50:]

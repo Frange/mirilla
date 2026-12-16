@@ -21,10 +21,11 @@ class PushService : FirebaseMessagingService() {
         val data = message.data
         val title = data["title"] ?: "Se ha detectado movimiento"
         val time = data["time"].orEmpty()
+        val from = data["from"].orEmpty()
         // El aviso sale ya; si hay foto y llega a tiempo, lo completa
-        Notifier.show(this, title, time, null)
+        Notifier.show(this, title, time, null, from)
         val photo = data["photo"] ?: return
         val jpeg = runBlocking { AlertServers.photo(data["server"].orEmpty(), photo) } ?: return
-        Notifier.show(this, title, time, jpeg)
+        Notifier.show(this, title, time, jpeg, from)
     }
 }

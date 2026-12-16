@@ -21,12 +21,12 @@ private const val ALERT_ID = 2
 
 /** Muestra los avisos de la cámara: primero el texto y, cuando llega, la foto. */
 internal object Notifier {
-    fun show(context: Context, title: String, time: String, jpeg: ByteArray?) {
+    fun show(context: Context, title: String, time: String, jpeg: ByteArray?, from: String = "") {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Movimiento y personas", NotificationManager.IMPORTANCE_HIGH))
         val picture = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         val saved = if (jpeg != null && picture != null) runCatching { savePhoto(context, jpeg) }.getOrNull() else null
-        manager.notify(ALERT_ID, build(context, title, time, picture, saved))
+        manager.notify(ALERT_ID, build(context, title, time + if (from.isNotBlank()) " · $from" else "", picture, saved))
     }
 
     private fun openApp(context: Context) = PendingIntent.getActivity(
