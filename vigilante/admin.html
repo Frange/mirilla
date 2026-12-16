@@ -16,6 +16,9 @@
 <h1>Mirilla · <span id="name">…</span></h1>
 <div id="status"><small>Cargando…</small></div>
 
+<h2>Modo casa</h2>
+<div class="card"><small>Con el modo casa activado no se manda ningún aviso a los móviles (las fotos y vídeos siguen yendo a Immich). Se copia al otro servidor.</small><br><button id="home" onclick="toggleHome()"></button></div>
+
 <h2>Parámetros</h2>
 <div class="card" id="form"></div>
 <button onclick="save()">Guardar</button> <span id="msg"></span>
@@ -31,6 +34,7 @@
 
 <script>
 const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream'];
+let homeMode=0;
 const FIELDS=[
  ['name','Nombre de este servidor (sale en la notificación)','text',null],
  ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto'],
@@ -46,7 +50,8 @@ function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 async function load(){
  const d=await (await fetch('/admin/data')).json();
  $('name').textContent=d.status.name;
- $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos</small>`;
+ $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos · versión ${esc(d.status.version||'?')}</small>`;
+ homeMode=+d.settings.home_mode||0; $('home').textContent=homeMode?'Modo casa: SÍ (sin avisos) · pulsa para desactivarlo':'Modo casa: no (se mandan avisos) · pulsa para activarlo';
  if(!$('form').children.length){
   $('form').innerHTML='<small>★ = se copia solo al otro servidor; lo demás es de cada máquina.</small>'+FIELDS.map(([k,t0,type,extra])=>{
    const t=t0+(SHARED.includes(k)?' ★':'');
@@ -66,6 +71,7 @@ async function save(){
  load();
 }
 async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
+async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
 async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
 load();setInterval(load,15000);

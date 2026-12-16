@@ -31,6 +31,8 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
+VERSION = "1.1.0"
+
 # Settings the admin page may change; they are saved in settings.json next to config.json
 EDITABLE = {
     "name": ("text", None, None),
@@ -41,11 +43,12 @@ EDITABLE = {
     "takeover_after_seconds": ("int", 20, 3600),
     "snapshot_stream": ("choice", ("stream0", "stream1"), None),
     "clip_stream": ("choice", ("stream0", "stream1"), None),
+    "home_mode": ("int", 0, 1),
 }
 
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode")
 
 
 def validate_settings(data):
@@ -96,6 +99,7 @@ def load_config(path):
     cfg.setdefault("quiet_seconds", 60)       # minimum time between alerts
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
+    cfg.setdefault("home_mode", 0)
     cfg.setdefault("takeover_after_seconds", 120)
     cfg["camera"].setdefault("rtsp_port", 8554)
     return cfg
@@ -358,6 +362,9 @@ class Vigilante:
             raise RuntimeError("ffmpeg produced no image")
 
     def notify(self, data):
+        if self.cfg.get("home_mode"):
+            log.info("Home mode on: no push sent (%s)", data["title"])
+            return
         for token in self.tokens.all():
             try:
                 if not self.fcm.send(token, data):
@@ -521,7 +528,7 @@ def make_handler(app):
             if not self.allowed():
                 return
             if self.path == "/health":
-                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all())}).encode())
+                return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
             if self.path == "/":
@@ -534,7 +541,7 @@ def make_handler(app):
             if self.path == "/admin/data":
                 settings = {k: app.cfg.get(k, "") for k in EDITABLE}
                 status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
-                          "phones": len(app.tokens.all())}
+                          "phones": len(app.tokens.all()), "version": VERSION}
                 events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-10:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
                                                    "phones": app.tokens.listing()}).encode())
@@ -636,7 +643,7 @@ def main():
         except OSError as e:
             log.warning("Port %s is not available for the admin page: %s", extra, e)
     server = ThreadingHTTPServer(("0.0.0.0", app.cfg["port"]), make_handler(app))
-    log.info("Mirilla watcher on port %s (%s)", app.cfg["port"], "standby" if app.cfg.get("standby_for") else "primary")
+    log.info("Mirilla watcher %s on port %s (%s)", VERSION, app.cfg["port"], "standby" if app.cfg.get("standby_for") else "primary")
     server.serve_forever()
 
 
