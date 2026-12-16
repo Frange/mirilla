@@ -339,7 +339,7 @@ class Wg:
                 active = [p for p in self.peers if not p.get("deleted")]
                 if len(active) >= int(self.cfg.get("max_peers", 20)):
                     raise ValueError("too many devices")
-                prefix = self.cfg.get("subnet", "10.13.13")
+                prefix = self.cfg["subnet"]  # from ddns.json (private)
                 used = {p["ip"] for p in self.peers}
                 host = next(h for h in range(int(self.cfg.get("first_host", 20)), 250) if f"{prefix}.{h}" not in used)
                 peer = {"pub": pub, "ip": f"{prefix}.{host}", "created": time.time()}

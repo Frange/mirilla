@@ -40,3 +40,4 @@ settings.json
 options.json
 options.json.bak
 ddns.json
+wg_peers.json

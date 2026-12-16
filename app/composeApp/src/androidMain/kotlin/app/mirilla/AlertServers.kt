@@ -44,7 +44,7 @@ internal object AlertServers {
     /** Dirección de este móvil en el wifi, sin el último número (p. ej. "192.168.1."), o null si no hay wifi. */
     private fun subnet(): String? = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
+            .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("wg") }
             .flatMap { it.inetAddresses.toList() }
             .filterIsInstance<Inet4Address>()
             .firstOrNull { it.isSiteLocalAddress }
@@ -92,6 +92,23 @@ internal object AlertServers {
     /** Pide a los servidores que no avisen durante [seconds] segundos. */
     suspend fun pause(seconds: Int) = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).forEach { post("$it/pause", """{"seconds":$seconds}""") }
+    }
+
+    /** Pide el acceso remoto (túnel) a los servidores; devuelve la respuesta (JSON) del primero que lo da, o null. */
+    suspend fun requestTunnel(publicKey: String): String? = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("pub", publicKey).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").toString()
+        (known().ifEmpty { discover() }).firstNotNullOfOrNull { base ->
+            runCatching {
+                val connection = open("$base/wg/register", "POST")
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body.encodeToByteArray()) }
+                try {
+                    if (connection.responseCode == 200) connection.inputStream.bufferedReader().readText() else null
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+        }
     }
 
     private suspend fun health(): JSONObject? = withContext(Dispatchers.IO) {

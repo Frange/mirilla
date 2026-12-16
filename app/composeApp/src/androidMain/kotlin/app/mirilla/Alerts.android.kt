@@ -1,6 +1,14 @@
 package app.mirilla
 
 import android.Manifest
+import android.app.Activity
+import android.net.VpnService
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +40,25 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
     val scope = rememberCoroutineScope()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) onMessage("Sin permiso de notificaciones no podré avisarte: actívalo en los ajustes de Android")
+    }
+    // Permiso de VPN de Android (solo la primera vez que hace falta el túnel)
+    var vpnAnswer by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        vpnAnswer?.complete(result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            runCatching {
+                RemoteTunnel.provision()
+                RemoteTunnel.update(context) {
+                    val intent = VpnService.prepare(context) ?: return@update true
+                    val deferred = CompletableDeferred<Boolean>().also { vpnAnswer = it }
+                    vpnLauncher.launch(intent)
+                    deferred.await()
+                }
+            }
+            delay(20_000)
+        }
     }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&

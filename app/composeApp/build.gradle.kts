@@ -12,7 +12,7 @@ plugins {
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 
 // Única fuente de la versión: la usan el APK, la app de Mac y la pantalla
-val appVersion = "1.9.18"
+val appVersion = "1.10.0"
 
 val generateVersion by tasks.registering {
     val out = layout.buildDirectory.dir("generated/version")
@@ -54,6 +54,7 @@ kotlin {
             implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
             implementation("androidx.media3:media3-ui:1.5.1")
             implementation("com.google.firebase:firebase-messaging:24.1.0")
+            implementation("com.wireguard.android:tunnel:1.0.20230706")
         }
         val desktopMain by getting {
             dependsOn(jvmShared)
@@ -73,7 +74,7 @@ android {
         applicationId = "app.mirilla"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
+        versionCode = 52
         versionName = appVersion
     }
     compileOptions {

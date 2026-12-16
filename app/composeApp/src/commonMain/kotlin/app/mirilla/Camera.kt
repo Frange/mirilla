@@ -104,6 +104,14 @@ object ConfigStore {
         get() = settings.getString("foundServers", "")
         set(value) = settings.putString("foundServers", value)
 
+    /** Acceso remoto (túnel WireGuard solo de la app): clave privada de este móvil y lo que contestó el servidor. */
+    var wgPrivate: String
+        get() = settings.getString("wgPrivate", "")
+        set(value) = settings.putString("wgPrivate", value)
+    var wgConfig: String
+        get() = settings.getString("wgConfig", "")
+        set(value) = settings.putString("wgConfig", value)
+
     fun alertServerUrls(): List<String> = alertServers.split(',', ' ', ';').map { it.trim() }.filter { it.isNotEmpty() }
         .map { "http://" + if (':' in it) it else "$it:8771" }
 }
