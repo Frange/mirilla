@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.7.1"
+VERSION = "1.8.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -302,8 +302,9 @@ class Wg:
 
     def _wg(self, *args):
         c = self.cfg
-        done = subprocess.run([c.get("docker", "docker"), "exec", c.get("container", "wireguard"), "wg", *args],
-                              capture_output=True, text=True, timeout=20)
+        # "native": WireGuard installed on the machine itself (Linux, via sudo); otherwise it runs in a Docker container
+        cmd = ["sudo", "-n", "wg", *args] if c.get("native") else [c.get("docker", "docker"), "exec", c.get("container", "wireguard"), "wg", *args]
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
         if done.returncode != 0:
             raise RuntimeError(f"wg {args[0]}: {done.stderr.strip()[-200:]}")
         return done.stdout

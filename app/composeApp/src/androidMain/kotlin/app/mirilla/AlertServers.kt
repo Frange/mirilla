@@ -94,10 +94,10 @@ internal object AlertServers {
         (known().ifEmpty { discover() }).forEach { post("$it/pause", """{"seconds":$seconds}""") }
     }
 
-    /** Pide el acceso remoto (túnel) a los servidores; devuelve la respuesta (JSON) del primero que lo da, o null. */
-    suspend fun requestTunnel(publicKey: String): String? = withContext(Dispatchers.IO) {
+    /** Pide el acceso remoto (túnel) a todos los servidores de casa que lo ofrecen; devuelve la respuesta (JSON) de cada uno. */
+    suspend fun requestTunnels(publicKey: String): List<String> = withContext(Dispatchers.IO) {
         val body = JSONObject().put("pub", publicKey).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").toString()
-        (known().ifEmpty { discover() }).firstNotNullOfOrNull { base ->
+        (known().ifEmpty { discover() }).mapNotNull { base ->
             runCatching {
                 val connection = open("$base/wg/register", "POST")
                 connection.doOutput = true
@@ -109,6 +109,11 @@ internal object AlertServers {
                 }
             }.getOrNull()
         }
+    }
+
+    /** Cierto si alguno de los servidores de casa contesta ahora mismo. */
+    suspend fun anyAlive(): Boolean = withContext(Dispatchers.IO) {
+        coroutineScope { known().map { async { alive(it) } }.awaitAll().any { it } }
     }
 
     private suspend fun health(): JSONObject? = withContext(Dispatchers.IO) {
