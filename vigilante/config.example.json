@@ -1,8 +1,8 @@
 {
-  "public_url": "http://192.168.1.11:8771",
+  "public_url": "http://192.168.X.X:8771",
   "port": 8771,
   "camera": {
-    "host": "192.168.1.99",
+    "host": "192.168.X.Y",
     "device_id": "CAMERA_DEVICE_ID",
     "local_key": "CAMERA_LOCAL_KEY",
     "rtsp_user": "admin",
@@ -11,5 +11,5 @@
   "fcm": { "service_account": "firebase-service-account.json" },
   "photos_dir": "fotos",
   "keep_days": 0,
-  "immich": { "url": "http://192.168.1.11:2283", "api_key": "IMMICH_API_KEY", "album": "Mirilla" }
+  "immich": { "url": "http://192.168.X.X:2283", "api_key": "IMMICH_API_KEY", "album": "Mirilla" }
 }
