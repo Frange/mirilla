@@ -204,6 +204,7 @@ class Vigilante:
         if path:
             data["photo"] = "/photo/" + path.relative_to(self.photos).as_posix()
             thumb = self.thumbnail(path)
+            log.info("Photo %s, preview %s bytes", path.name, len(thumb) if thumb else 0)
             if thumb:
                 data["thumb"] = thumb  # a tiny copy inside the push, so the phone shows something even away from home
         self.recent = (self.recent + [data])[-50:]
@@ -239,7 +240,9 @@ class Vigilante:
         if source.startswith("rtsp"):
             cmd += ["-rtsp_transport", "tcp"]
         cmd += ["-i", source, "-frames:v", "1", "-q:v", "3", str(out)]
-        subprocess.run(cmd, timeout=30, check=True, capture_output=True)
+        done = subprocess.run(cmd, timeout=30, capture_output=True)
+        if done.returncode != 0:
+            raise RuntimeError(f"ffmpeg exit {done.returncode}: {done.stderr.decode(errors='replace').strip()[-400:]}")
         if not out.exists() or out.stat().st_size == 0:
             raise RuntimeError("ffmpeg produced no image")
 
@@ -433,7 +436,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=str(HERE / "config.json"))
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    from logging.handlers import RotatingFileHandler
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[logging.StreamHandler(), RotatingFileHandler(HERE / "vigilante.log", maxBytes=500_000, backupCount=1, encoding="utf-8")],
+    )
     app = Vigilante(load_config(args.config))
     for target in (app.supervise, app.listen, app.cleanup):
         threading.Thread(target=target, daemon=True).start()

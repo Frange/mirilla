@@ -34,3 +34,5 @@ vigilante/firebase-service-account.json
 instalacion-casa/
 tools/*.local
 immich.json
+vigilante.log
+*.log
