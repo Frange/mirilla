@@ -15,7 +15,7 @@
  .ok{color:#6fd08c} .bad{color:#ff8b8b}
  #form{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;align-items:end}
  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
- #events{display:grid;grid-template-columns:1fr 1fr;gap:14px;overflow:hidden}
+ #events{display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow:hidden}
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
  @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
@@ -41,6 +41,7 @@
  <section>
   <h2>Móviles</h2>
   <div id="phones"></div>
+  <div id="wgbox" style="display:none"><h2>Acceso remoto (túnel)</h2><div id="wg"></div></div>
   <h2>Últimos avisos</h2>
   <div id="events"></div>
  </section>
@@ -115,10 +116,18 @@ async function tap(id){
  if(!r.ok)$('camnote').textContent='No se pudo cambiar: la cámara no responde.';
  setTimeout(loadCamera,600);
 }
+async function loadWg(){
+ try{const d=await (await fetch('/admin/wg')).json();
+  $('wgbox').style.display=d.enabled?'block':'none'; if(!d.enabled)return;
+  const ago=s=>s===null?'nunca conectado':s<90?'conectado ahora':s<5400?'hace '+Math.round(s/60)+' min':s<172800?'hace '+Math.round(s/3600)+' h':'hace '+Math.round(s/86400)+' días';
+  $('wg').innerHTML=d.peers.length?d.peers.map(p=>`<div class="row"><span>${esc(p.name)} <small>${esc(p.ip)} · ${ago(p.seen)}</small></span><button class="s" style="padding:4px 10px" onclick="revokeWg('${p.id}')">Quitar</button></div>`).join(''):'<small>Ninguna app tiene túnel todavía: se crea sola al abrir la app en el wifi de casa.</small>';
+ }catch(e){}
+}
+async function revokeWg(id){if(confirm('¿Quitar el acceso remoto de este dispositivo? Volverá a tenerlo al abrir la app en casa.')){await fetch('/wg/revoke',{method:'POST',body:JSON.stringify({id})});loadWg()}}
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
 async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
-load();loadCamera();setInterval(load,30000);setInterval(loadCamera,10000);
+load();loadCamera();loadWg();setInterval(load,30000);setInterval(loadCamera,10000);setInterval(loadWg,30000);
 // Waits for the server to say something changed (another server, an app or this page) and refreshes at once
 (async function watch(){for(;;){try{const j=await (await fetch('/admin/wait?v='+rev)).json();if(j.v!==rev){await load()}}catch(e){await new Promise(r=>setTimeout(r,5000))}}})();
 </script></body></html>

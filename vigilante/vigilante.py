@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -97,6 +97,9 @@ def validate_settings(data):
 
 def load_config(path):
     cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    ddns = Path(path).with_name("ddns.json")  # optional and private: remote access (WireGuard) settings, never in git
+    if ddns.exists():
+        cfg["ddns"] = json.loads(ddns.read_text(encoding="utf-8-sig"))
     extra = Path(path).with_name("immich.json")  # optional, kept apart from config.json: it holds the Immich API key
     if extra.exists():
         data = json.loads(extra.read_text(encoding="utf-8-sig"))
@@ -278,6 +281,112 @@ class Immich:
         requests.put(f"{self.url}/api/albums/{self._album()}/assets", headers=self.headers, json={"ids": [asset]}, timeout=15).raise_for_status()
 
 
+class Wg:
+    """Remote access for the apps: gives each app that registered at home its own peer in the WireGuard container.
+
+    Only adds peers of its own (IPs from `first_host`); the peers that were already there are never touched.
+    The list is kept in wg_peers.json and re-applied every minute, so it survives a restart of the container.
+    """
+
+    def __init__(self, settings, store):
+        self.cfg = settings
+        self.store = Path(store)
+        self.lock = threading.Lock()
+        self.peers = json.loads(self.store.read_text(encoding="utf-8")) if self.store.exists() else []
+        self._pub = None
+
+    def _save(self):
+        self.store.write_text(json.dumps(self.peers, indent=2), encoding="utf-8")
+
+    def _wg(self, *args):
+        c = self.cfg
+        done = subprocess.run([c.get("docker", "docker"), "exec", c.get("container", "wireguard"), "wg", *args],
+                              capture_output=True, text=True, timeout=20)
+        if done.returncode != 0:
+            raise RuntimeError(f"wg {args[0]}: {done.stderr.strip()[-200:]}")
+        return done.stdout
+
+    @property
+    def interface(self):
+        return self.cfg.get("interface", "wg0")
+
+    def server_key(self):
+        if self._pub is None:
+            self._pub = self._wg("show", self.interface, "public-key").strip()
+        return self._pub
+
+    @staticmethod
+    def ident(pub):
+        return hashlib.sha1(pub.encode()).hexdigest()[:12]
+
+    @staticmethod
+    def valid_key(pub):
+        try:
+            return len(base64.b64decode(pub, validate=True)) == 32 and len(pub) == 44
+        except Exception:
+            return False
+
+    def _apply(self, peer):
+        self._wg("set", self.interface, "peer", peer["pub"], "allowed-ips", peer["ip"] + "/32")
+
+    def register(self, name, pub):
+        """Adds (or finds) the peer of an app. Returns the configuration the app needs, or raises ValueError."""
+        if not self.valid_key(pub):
+            raise ValueError("bad key")
+        with self.lock:
+            peer = next((p for p in self.peers if p["pub"] == pub), None)
+            if peer is None:
+                active = [p for p in self.peers if not p.get("deleted")]
+                if len(active) >= int(self.cfg.get("max_peers", 20)):
+                    raise ValueError("too many devices")
+                prefix = self.cfg.get("subnet", "10.13.13")
+                used = {p["ip"] for p in self.peers}
+                host = next(h for h in range(int(self.cfg.get("first_host", 20)), 250) if f"{prefix}.{h}" not in used)
+                peer = {"pub": pub, "ip": f"{prefix}.{host}", "created": time.time()}
+                self.peers.append(peer)
+            peer.update(name=str(name)[:40] or "Phone", deleted=False)
+            self._apply(peer)
+            self._save()
+        return {"endpoint": f"{self.cfg['endpoint']}:{self.cfg.get('port', 51820)}", "server_key": self.server_key(),
+                "address": peer["ip"] + "/32", "allowed": self.cfg.get("allowed_ips", ["192.168.1.0/24"])}
+
+    def revoke(self, ident):
+        with self.lock:
+            for p in self.peers:
+                if self.ident(p["pub"]) == ident and not p.get("deleted"):
+                    try:
+                        self._wg("set", self.interface, "peer", p["pub"], "remove")
+                    except RuntimeError as e:
+                        log.warning("Could not remove a peer: %s", e)
+                    p["deleted"] = True
+            self._save()
+
+    def listing(self):
+        try:
+            shakes = {}
+            for line in self._wg("show", self.interface, "latest-handshakes").splitlines():
+                key, _, when = line.partition("\t")
+                shakes[key] = int(when or 0)
+        except Exception:
+            shakes = {}
+        now = time.time()
+        return [{"id": self.ident(p["pub"]), "name": p.get("name", ""), "ip": p["ip"],
+                 "seen": int(now - shakes[p["pub"]]) if shakes.get(p["pub"]) else None}
+                for p in self.peers if not p.get("deleted")]
+
+    def reconcile(self):
+        """Puts every active peer back (idempotent), e.g. after the container was recreated."""
+        while True:
+            try:
+                with self.lock:
+                    for p in self.peers:
+                        if not p.get("deleted"):
+                            self._apply(p)
+            except Exception as e:
+                log.warning("WireGuard not available: %s", e)
+            time.sleep(60)
+
+
 class Vigilante:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -286,6 +395,7 @@ class Vigilante:
         self.tokens = Tokens(HERE / "data" / "tokens.json")
         self.fcm = Fcm(cfg["fcm"]["service_account"])
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
+        self.wg = Wg(cfg["ddns"], Path(cfg["_settings_path"]).with_name("wg_peers.json")) if cfg.get("ddns") else None
         im = cfg.get("immich")
         self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
         self.active = threading.Event()   # set while this machine is the one listening to the camera
@@ -617,7 +727,7 @@ def make_handler(app):
                 return
             if self.path == "/health":
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
@@ -628,6 +738,8 @@ def make_handler(app):
                 return
             if self.path in ("/admin", "/admin/"):
                 return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
+            if self.path == "/admin/wg":
+                return self.reply(200, json.dumps({"enabled": bool(app.wg), "peers": app.wg.listing() if app.wg else []}).encode())
             if self.path == "/admin/camera":
                 dps, ok = app.camera_state()
                 return self.reply(200, json.dumps({"ok": ok, "dps": dps}).encode())
@@ -681,6 +793,24 @@ def make_handler(app):
                     "ref": c["device_id"], "code": c["local_key"],
                 }).encode()
                 return self.reply(200, base64.b64encode(scramble(plain, nonce)), "text/plain")
+            if self.path in ("/wg/register", "/wg/revoke"):
+                if app.wg is None:
+                    return self.send_error(404)
+                if self.path == "/wg/revoke":
+                    app.wg.revoke(str(self.json_body().get("id", "")))
+                    return self.reply(200, b"{}")
+                # Creating access is only possible from the home network itself (never through a tunnel or Tailscale)
+                lan = app.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
+                if not self.client_address[0].startswith(lan):
+                    return self.send_error(403)
+                body = self.json_body()
+                try:
+                    return self.reply(200, json.dumps(app.wg.register(str(body.get("name", "")), str(body.get("pub", "")))).encode())
+                except ValueError as e:
+                    return self.reply(400, json.dumps({"error": str(e)}).encode())
+                except Exception as e:
+                    log.warning("WireGuard register failed: %s", e)
+                    return self.reply(502, json.dumps({"error": "WireGuard no responde"}).encode())
             if self.path == "/admin/camera":
                 try:
                     app.camera_toggle(str(self.json_body().get("tile", "")))
@@ -741,7 +871,7 @@ def main():
     )
     app = Vigilante(load_config(args.config))
     save_options(app.cfg)  # options.json always exists and is complete
-    for target in (app.supervise, app.listen, app.cleanup, app.sync_loop):
+    for target in (app.supervise, app.listen, app.cleanup, app.sync_loop, *( (app.wg.reconcile,) if app.wg else () )):
         threading.Thread(target=target, daemon=True).start()
     extra = app.cfg["admin_port"]
     if extra and extra != app.cfg["port"]:
