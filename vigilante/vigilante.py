@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -51,6 +51,8 @@ EDITABLE = {
     "immich_videos": ("int", 0, 1),
 }
 
+
+KEEP_EVENTS = 6  # the admin page shows (and the server remembers) the last alerts
 
 # Switches the admin page may flip on the camera: tile -> (data point, kind). Nothing else can be written.
 CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivity": (106, "cycle3"), "sound": (139, "bool"),
@@ -402,7 +404,11 @@ class Vigilante:
         self.last_alert = 0.0
         self.clip_lock = threading.Lock()
         self.pause_until = 0.0  # the app moves the camera: its own movement is not an event
-        self.recent = []
+        self.events_file = Path(cfg["_settings_path"]).with_name("events.json")  # the last alerts survive a restart
+        try:
+            self.recent = json.loads(self.events_file.read_text(encoding="utf-8"))[-KEEP_EVENTS:]
+        except Exception:
+            self.recent = []
 
     # ---- events -------------------------------------------------------------------------------
     def on_event(self, kind):
@@ -435,7 +441,11 @@ class Vigilante:
             log.info("Photo %s, preview %s bytes", path.name, len(thumb) if thumb else 0)
             if thumb:
                 data["thumb"] = thumb  # a tiny copy inside the push, so the phone shows something even away from home
-        self.recent = (self.recent + [data])[-50:]
+        self.recent = (self.recent + [data])[-KEEP_EVENTS:]
+        try:
+            self.events_file.write_text(json.dumps([{k: x for k, x in e.items() if k != "thumb"} for e in self.recent], ensure_ascii=False), encoding="utf-8")
+        except Exception as e:
+            log.warning("Could not save the alert list: %s", e)
         self.notify(data)
         if path and self.immich and self.cfg.get("immich_photos", 1):
             try:
@@ -645,7 +655,7 @@ class Vigilante:
 
     def fingerprint(self):
         """Changes whenever an option, a phone or an alert changes; the admin page waits on it (never exposes the tokens)."""
-        state = [{k: self.cfg[k] for k in EDITABLE if k in self.cfg}, self.tokens.export(), len(self.recent)]
+        state = [{k: self.cfg[k] for k in EDITABLE if k in self.cfg}, self.tokens.export(), [(e.get("date"), e.get("time")) for e in self.recent]]
         return hashlib.sha1(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
     # ---- standby / primary --------------------------------------------------------------------
@@ -755,7 +765,7 @@ def make_handler(app):
                 settings = {k: app.cfg.get(k, "") for k in EDITABLE}
                 status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
                           "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint()}
-                events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-10:]]
+                events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-KEEP_EVENTS:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
                                                    "phones": app.tokens.listing()}).encode())
             if self.path == "/events":

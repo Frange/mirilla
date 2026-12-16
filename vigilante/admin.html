@@ -15,7 +15,7 @@
  .ok{color:#6fd08c} .bad{color:#ff8b8b}
  #form{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;align-items:end}
  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
- #events{display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow:hidden}
+ #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
  @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
@@ -80,7 +80,7 @@ async function load(){
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
  $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><label style="display:flex;flex-direction:row;align-items:center;gap:10px;font-size:.9rem"><input type="checkbox" style="width:18px;height:18px;margin:0" ${p.enabled?'checked':''} onchange="phone('${p.id}',this.checked)"> ${esc(p.name)} <small>recibe avisos${p.app?' · app '+esc(p.app):''} · visto ${esc(p.seen||'—')}</small></label></span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
- $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,4).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
+ $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,6).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){
  const body={};FIELDS.forEach(([k,,type])=>{const v=$('f_'+k).value;body[k]=type==='number'?Number(v):v});
