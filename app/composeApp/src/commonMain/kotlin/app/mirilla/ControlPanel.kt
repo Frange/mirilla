@@ -90,7 +90,7 @@ fun ControlPanel(
         }
     }
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (controller == null) {
             Text("Para mover la cámara y cambiar sus ajustes hacen falta el Device ID y la local key (Ajustes, en modo completo).", Modifier.padding(8.dp))
         } else if (controller.connected == false) {
@@ -194,12 +194,12 @@ private val BASIC_TILES = listOf("Privacidad", "Seguir movimiento", "Sensib.", "
 @Composable
 private fun TileGrid(tiles: List<Tile>, modifier: Modifier) {
     BoxWithConstraints(modifier) {
-        val columns = (maxWidth / 80.dp).toInt().coerceIn(3, 8)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val columns = (maxWidth / 72.dp).toInt().coerceIn(3, 8)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             tiles.chunked(columns).forEach { row ->
                 // Toda la fila toma la altura del botón más alto (letra grande del sistema)
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { tile -> TileButton(tile, Modifier.weight(1f).fillMaxHeight().heightIn(min = 96.dp)) }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { tile -> TileButton(tile, Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp)) }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -215,12 +215,12 @@ private fun TileButton(tile: Tile, modifier: Modifier) {
         modifier.clip(RoundedCornerShape(12.dp))
             .background(if (tile.active) colors.primary else colors.surfaceVariant)
             .clickable(onClick = tile.onClick)
-            .padding(horizontal = 3.dp, vertical = 8.dp),
+            .padding(horizontal = 3.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(tile.icon, contentDescription = null, Modifier.size(40.dp), tint = content)
-        Spacer(Modifier.height(4.dp))
+        Icon(tile.icon, contentDescription = null, Modifier.size(28.dp), tint = content)
+        Spacer(Modifier.height(2.dp))
         Text(
             tile.label, color = content, fontSize = 11.sp, lineHeight = 13.sp,
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -236,7 +236,7 @@ private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> U
         val move by rememberUpdatedState(onMove)
         val stop by rememberUpdatedState(onStop)
         Box(
-            Modifier.size(44.dp)
+            Modifier.size(40.dp)
                 .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
                 .pointerInput(direction) {
                     detectTapGestures(onPress = {
@@ -249,14 +249,14 @@ private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> U
                     })
                 },
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = label, Modifier.size(32.dp)) }
+        ) { Icon(icon, contentDescription = label, Modifier.size(28.dp)) }
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         arrow(Icons.Filled.KeyboardArrowUp, "Arriba", "0")
         Row(verticalAlignment = Alignment.CenterVertically) {
             arrow(Icons.Filled.KeyboardArrowLeft, "Izquierda", "6")
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onHome), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onHome), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Home, contentDescription = "Ir a la posición base")
             }
             arrow(Icons.Filled.KeyboardArrowRight, "Derecha", "2")
