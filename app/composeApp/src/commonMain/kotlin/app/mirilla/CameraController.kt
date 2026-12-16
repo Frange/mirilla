@@ -15,6 +15,12 @@ private const val FAILURES_TO_LOSE = 3
 private const val PAN_SWEEP_S = 40
 private const val TILT_SWEEP_S = 10
 
+/** La cámara se mueve algo más que el tiempo que se mantiene la orden (retraso al arrancar y parar). */
+private const val BIAS_MS = 150L
+
+/** Tiempo de orden para recorrer [millis] de giro con un solo movimiento. */
+private fun hold(millis: Long) = if (millis == 0L) 0L else maxOf(0L, kotlin.math.abs(millis) - BIAS_MS)
+
 /** Estado de la cámara compartido por el panel y por el vídeo (arrastrar para mover). */
 class CameraController(private val control: CameraControl, private val scope: CoroutineScope) {
     var values by mutableStateOf(emptyMap<Int, Any>())
@@ -36,6 +42,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         if (moving != null) return
         try {
             values = control.read()
+            if (values[Dp.TRACKING] == true) positionKnown = false  // la cámara se mueve sola: ya no se sabe dónde está
             failures = 0
             connected = true
         } catch (e: CancellationException) {
@@ -106,8 +113,9 @@ class CameraController(private val control: CameraControl, private val scope: Co
     private fun accountMove() {
         val direction = moving?.toIntOrNull() ?: return
         val ms = segment?.elapsedNow()?.inWholeMilliseconds ?: return
-        travelX += when (direction) { 1, 2, 3 -> ms; 5, 6, 7 -> -ms; else -> 0 }
-        travelY += when (direction) { 7, 0, 1 -> ms; 3, 4, 5 -> -ms; else -> 0 }
+        val moved = ms + BIAS_MS
+        travelX += when (direction) { 1, 2, 3 -> moved; 5, 6, 7 -> -moved; else -> 0 }
+        travelY += when (direction) { 7, 0, 1 -> moved; 3, 4, 5 -> -moved; else -> 0 }
     }
 
     /** Empieza a mover en una dirección ("0" arriba, y de 45 en 45 grados en sentido horario). */
@@ -122,9 +130,20 @@ class CameraController(private val control: CameraControl, private val scope: Co
     private var returnJob: kotlinx.coroutines.Job? = null
     private var movedFromHome = false
 
+    private var lastPause = TimeSource.Monotonic.markNow() - kotlin.time.Duration.parse("1h")
+
+    /** Mientras la app mueve la cámara, los servidores no deben tomar su propio movimiento por una alarma. */
+    private fun pauseServers(seconds: Int, always: Boolean = false) {
+        if (always || lastPause.elapsedNow().inWholeSeconds >= 5) {
+            lastPause = TimeSource.Monotonic.markNow()
+            pauseAlerts(seconds)
+        }
+    }
+
     private fun start(direction: String) {
         returnJob?.cancel()
         if (direction == moving) return
+        pauseServers(15)
         accountMove()
         moving = direction
         segment = TimeSource.Monotonic.markNow()
@@ -136,6 +155,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         accountMove()
         moving = null
         write(Dp.PTZ_STOP, true)
+        pauseServers(10, always = true)
         if (!homeBusy && !settingHome) {
             movedFromHome = true
             scheduleReturn()
@@ -178,9 +198,14 @@ class CameraController(private val control: CameraControl, private val scope: Co
         }
         travelX = 0
         travelY = 0
+        positionKnown = true
     }
 
-    /** Va a la posición base: primero a la esquina y desde ahí, el tiempo guardado. */
+    /** Si se sabe dónde está la cámara, va directa; si no (o de vez en cuando, por la deriva), pasa antes por la esquina. */
+    private var positionKnown = false
+    private var directReturns = 0
+
+    /** Va a la posición base. */
     fun goHome(message: (String) -> Unit) {
         val home = ConfigStore.home
         if (home == null) {
@@ -188,13 +213,30 @@ class CameraController(private val control: CameraControl, private val scope: Co
             return
         }
         if (homeBusy || settingHome) return
+        val direct = positionKnown && directReturns < 3 && values[Dp.TRACKING] != true
+        if (direct && kotlin.math.abs(home.first - travelX) < 400 && kotlin.math.abs(home.second - travelY) < 400) {
+            message("Ya está en la posición base")
+            movedFromHome = false
+            return
+        }
         homeBusy = true
+        val travel = if (direct) kotlin.math.abs(home.first - travelX) + kotlin.math.abs(home.second - travelY)
+        else kotlin.math.abs(home.first) + kotlin.math.abs(home.second)
+        pauseServers((if (direct) 0 else PAN_SWEEP_S + TILT_SWEEP_S) + 20 + (travel / 1000).toInt(), always = true)
         scope.launch {
             try {
-                toCorner("Yendo a la posición base")
-                homeStatus = "Yendo a la posición base…"
-                run(if (home.first >= 0) "2" else "6", kotlin.math.abs(home.first))
-                run(if (home.second >= 0) "0" else "4", kotlin.math.abs(home.second))
+                if (direct) {
+                    directReturns++
+                    homeStatus = "Yendo a la posición base…"
+                } else {
+                    toCorner("Yendo a la posición base")
+                    directReturns = 0
+                    homeStatus = "Yendo a la posición base…"
+                }
+                val dx = home.first - travelX
+                val dy = home.second - travelY
+                run(if (dx >= 0) "2" else "6", hold(dx))
+                run(if (dy >= 0) "0" else "4", hold(dy))
                 message("En la posición base")
                 movedFromHome = false
             } finally {
@@ -208,6 +250,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
     fun fixHome() {
         if (homeBusy || settingHome) return
         homeBusy = true
+        pauseServers(PAN_SWEEP_S + TILT_SWEEP_S + 15, always = true)
         scope.launch {
             try {
                 toCorner("Fijar la posición base")

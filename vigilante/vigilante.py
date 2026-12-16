@@ -173,11 +173,14 @@ class Vigilante:
         self.immich = Immich(im["url"], im["api_key"], im.get("album", "Mirilla")) if im else None
         self.active = threading.Event()   # set while this machine is the one listening to the camera
         self.last_alert = 0.0
+        self.pause_until = 0.0  # the app moves the camera: its own movement is not an event
         self.recent = []
 
     # ---- events -------------------------------------------------------------------------------
     def on_event(self, kind):
         now = time.time()
+        if now < self.pause_until:
+            return
         if now - self.last_alert < self.cfg["quiet_seconds"]:
             return
         self.last_alert = now
@@ -401,6 +404,10 @@ def make_handler(app):
                     "ref": c["device_id"], "code": c["local_key"],
                 }).encode()
                 return self.reply(200, base64.b64encode(scramble(plain, nonce)), "text/plain")
+            if self.path == "/pause":
+                seconds = max(0, min(int(self.json_body().get("seconds", 0)), 180))
+                app.pause_until = max(app.pause_until, time.time() + seconds)
+                return self.reply(200, b"{}")
             if self.path == "/phones":
                 body = self.json_body()
                 ident = str(body.get("id", ""))

@@ -51,12 +51,33 @@ private fun httpPost(url: String, body: String): String? = runCatching {
     }
 }.getOrNull()
 
+@Volatile private var homeServers: List<String> = emptyList()
+
+/** Pide a los servidores de casa conocidos que no avisen durante [seconds] segundos. */
+internal fun pauseAlertsJvm(seconds: Int) {
+    Thread {
+        runCatching {
+            val servers = homeServers.ifEmpty { findHomeServers() }
+            servers.forEach { httpPost("$it/pause", """{"seconds":$seconds}""") }
+        }
+    }.apply { isDaemon = true }.start()
+}
+
+private fun findHomeServers(): List<String> {
+    val prefix = localPrefix() ?: return emptyList()
+    val found = (1..254).toList().parallelStream().map { "http://$prefix$it:8771".takeIf { url -> httpGet("$url/health", 400) != null } }
+        .toList().filterNotNull()
+    homeServers = found
+    return found
+}
+
 /** Busca los servidores de casa en el wifi (puerto 8771) y les pide la conexión de la cámara; null si no hay ninguno. */
 internal suspend fun loadHomeConfig(): CameraConfig? = withContext(Dispatchers.IO) {
     val prefix = localPrefix() ?: return@withContext null
     val servers = coroutineScope {
         (1..254).map { n -> async { "http://$prefix$n:8771".takeIf { httpGet("$it/health", 400) != null } } }.awaitAll().filterNotNull()
     }
+    homeServers = servers
     servers.firstNotNullOfOrNull { server ->
         val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
         httpPost("$server/config", """{"n":"$nonce"}""")?.let { text ->

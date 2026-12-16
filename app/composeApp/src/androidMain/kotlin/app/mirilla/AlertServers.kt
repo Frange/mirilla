@@ -89,6 +89,11 @@ internal object AlertServers {
         }
     }
 
+    /** Pide a los servidores que no avisen durante [seconds] segundos. */
+    suspend fun pause(seconds: Int) = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).forEach { post("$it/pause", """{"seconds":$seconds}""") }
+    }
+
     suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         known().forEach { post("$it/phones", JSONObject().put("id", id).put("enabled", enabled).toString()) }
     }

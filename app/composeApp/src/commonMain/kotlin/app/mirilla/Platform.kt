@@ -34,6 +34,9 @@ expect fun rememberAlerts(onMessage: (String) -> Unit): Alerts?
 @Composable
 expect fun BackHandler(enabled: Boolean, onBack: () -> Unit)
 
+/** Pide a los servidores de casa que no avisen durante unos segundos (la cámara se mueve por orden de la app). */
+expect fun pauseAlerts(seconds: Int)
+
 /** La conexión de la cámara, pedida a los servidores de casa si se está en su wifi; null si no se encuentran. */
 expect suspend fun fetchHomeConfig(): CameraConfig?
 
