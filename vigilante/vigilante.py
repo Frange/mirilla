@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.14.1"
+VERSION = "1.15.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -419,6 +419,7 @@ class Vigilante:
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
         self.origins = {}
         self.home_busy = 0
+        self.ptz_pos = None   # [right ms, down ms] from the corner, while known
         self.live_lock = threading.Lock()  # one live view at a time (the camera allows few RTSP sessions)
         self.unlock_fails = {}
         self.wg = Wg(cfg["ddns"], Path(cfg["_settings_path"]).with_name("wg_peers.json")) if cfg.get("ddns") else None
@@ -664,11 +665,31 @@ class Vigilante:
             self.camera_cache = (0, dps, True)
 
     def camera_home(self, corner_only=False):
-        """Same as the app's Base position button: to the top-left corner, then right and down for the set times."""
+        """To the top-left corner (the origin) and, unless corner_only, right and down for the saved times."""
         if self.home_busy:
             return
         self.home_busy = time.time()
         threading.Thread(target=self._home_run, args=(corner_only,), daemon=True).start()
+
+    def _ptz_run(self, steps):
+        """Runs [(direction, seconds)] on ONE open connection with exact timing: a new connection per command adds
+        a variable delay, and the position is only repeatable when each move lasts exactly what was asked."""
+        dev = self.camera_dev()[0]
+        dev.set_socketPersistent(True)
+        try:
+            for direction, seconds in steps:
+                if seconds <= 0:
+                    continue
+                start = time.perf_counter()
+                dev.set_value(119, direction, nowait=True)
+                time.sleep(max(0, seconds - (time.perf_counter() - start)))
+                dev.set_value(116, True, nowait=True)
+                time.sleep(0.6)
+        finally:
+            try:
+                dev.close()
+            except Exception:
+                pass
 
     def _home_run(self, corner_only=False):
         try:
@@ -676,38 +697,49 @@ class Vigilante:
             right, down = int(self.cfg["home_right_ms"]), int(self.cfg["home_down_ms"])
             # the camera's own movement must not be taken for an alarm
             self.pause_until = time.time() + pan + tilt + (right + down) / 1000 + 25
-            holder = [self.camera_dev()[0]]
-
-            def send(dp, value):
-                # a command the camera did not take (error answer) is repeated on a fresh connection; a lost "stop" would leave it moving
-                for attempt in range(4):
-                    answer = holder[0].set_value(dp, value)
-                    if not (isinstance(answer, dict) and answer.get("Error")):
-                        return
-                    log.warning("Camera refused DP %s=%s (%s), retrying", dp, value, answer.get("Error"))
-                    time.sleep(0.5)
-                    holder[0] = self.camera_dev()[0]
-
-            def move(direction, seconds):
-                if seconds <= 0:
-                    return
-                send(119, direction)
-                time.sleep(seconds)
-                send(116, True)
-                time.sleep(0.3)
-
-            move("6", pan)                                  # all the way left
-            move("0", tilt)                                 # all the way up
-            if corner_only:
-                log.info("Camera sent to the top-left corner (origin) from the admin page")
-                return
-            move("2", max(0, right - 150) / 1000)           # 150 ms: the camera keeps moving a little after the stop
-            move("4", max(0, down - 150) / 1000)
-            log.info("Camera sent to the base position from the admin page")
+            self.ptz_pos = None
+            steps = [("6", pan), ("0", tilt)]           # all the way left, all the way up
+            if not corner_only:
+                steps += [("2", right / 1000), ("4", down / 1000)]
+            self._ptz_run(steps)
+            self.ptz_pos = [0, 0] if corner_only else [right, down]
+            log.info("Camera sent to the %s from the admin page", "top-left corner (origin)" if corner_only else "base position")
         except Exception as e:
             log.warning("Base position failed: %s", e)
         finally:
             self.home_busy = 0
+
+    def camera_nudge(self, direction, ms):
+        """A short move while defining the base position; keeps count of where the camera is since the corner."""
+        if self.home_busy or direction not in ("0", "2", "4", "6"):
+            return
+        ms = max(50, min(int(ms), 3000))
+        self.home_busy = time.time()
+
+        def run():
+            try:
+                self.pause_until = max(self.pause_until, time.time() + ms / 1000 + 20)
+                self._ptz_run([(direction, ms / 1000)])
+                if self.ptz_pos is not None:
+                    axis, sign = {"2": (0, 1), "6": (0, -1), "4": (1, 1), "0": (1, -1)}[direction]
+                    self.ptz_pos[axis] = max(0, self.ptz_pos[axis] + sign * ms)
+            except Exception as e:
+                self.ptz_pos = None
+                log.warning("Camera move failed: %s", e)
+            finally:
+                self.home_busy = 0
+        threading.Thread(target=run, daemon=True).start()
+
+    def camera_save_home(self):
+        """The place where the camera is now becomes the base position (only known after a visit to the corner)."""
+        if self.ptz_pos is None or self.home_busy:
+            return False
+        self.cfg.update(home_right_ms=min(int(self.ptz_pos[0]), 30000), home_down_ms=min(int(self.ptz_pos[1]), 30000))
+        self.cfg["_updated"] = time.time()
+        save_options(self.cfg)
+        threading.Thread(target=self.sync_once, daemon=True).start()
+        log.info("Base position saved: right %s ms, down %s ms", self.cfg["home_right_ms"], self.cfg["home_down_ms"])
+        return True
 
     def camera_set(self, dp, value):
         try:
@@ -890,7 +922,7 @@ def make_handler(app):
                 return self.reply(200, json.dumps({"enabled": bool(app.wg), "peers": app.wg.listing() if app.wg else []}).encode())
             if self.path == "/admin/camera":
                 dps, ok = app.camera_state()
-                return self.reply(200, json.dumps({"ok": ok, "dps": dps, "home_busy": bool(app.home_busy)}).encode())
+                return self.reply(200, json.dumps({"ok": ok, "dps": dps, "home_busy": bool(app.home_busy), "pos": app.ptz_pos}).encode())
             if self.path.startswith("/admin/wait"):
                 # Long poll: answers as soon as something changed (or after ~25 s), so the admin page is always current
                 known = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("v", [""])[0]
@@ -975,7 +1007,14 @@ def make_handler(app):
                     return self.reply(502, json.dumps({"error": "WireGuard no responde"}).encode())
             if self.path == "/admin/camera":
                 try:
-                    app.camera_toggle(str(self.json_body().get("tile", "")))
+                    body = self.json_body()
+                    if body.get("tile") == "nudge":
+                        app.camera_nudge(str(body.get("dir", "")), int(body.get("ms", 0)))
+                    elif body.get("tile") == "savehome":
+                        if not app.camera_save_home():
+                            return self.reply(409, json.dumps({"error": "Primero ve a la esquina"}).encode())
+                    else:
+                        app.camera_toggle(str(body.get("tile", "")))
                 except KeyError:
                     return self.send_error(400)
                 except Exception as e:

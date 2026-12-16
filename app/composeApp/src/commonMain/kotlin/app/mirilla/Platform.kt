@@ -35,7 +35,14 @@ class Alerts(
     /** Parámetros compartidos de los servidores (los mismos de «Debug» en admin); null si no se saben. */
     val options: suspend () -> Map<String, String>?,
     val setOptions: suspend (Map<String, String>) -> Boolean,
+    /** Dónde está la cámara según el servidor (null si no contesta). */
+    val ptz: suspend () -> PtzState? = { null },
+    /** Orden de movimiento al servidor: "homecorner", "homepos", "savehome" o "nudge" (con dirección 0/2/4/6 y milisegundos). */
+    val ptzDo: suspend (String, String, Int) -> Boolean = { _, _, _ -> false },
 )
+
+/** [right]/[down]: milisegundos desde la esquina, o null si el servidor no sabe dónde está la cámara. */
+class PtzState(val busy: Boolean, val right: Int?, val down: Int?)
 
 /** null donde no hay avisos (solo Android los tiene). */
 @Composable

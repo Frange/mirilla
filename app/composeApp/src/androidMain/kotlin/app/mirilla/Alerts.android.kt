@@ -90,6 +90,8 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         immich = { AlertServers.immichUpload() },
         options = { AlertServers.options() },
         setOptions = { AlertServers.setOptions(it) },
+        ptz = { AlertServers.ptz() },
+        ptzDo = { tile, dir, ms -> AlertServers.ptzDo(tile, dir, ms) },
         setImmich = { videos, on -> AlertServers.setImmichUpload(videos, on) },
     )
 }

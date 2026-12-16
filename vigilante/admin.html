@@ -27,7 +27,27 @@
  .tile.on{background:#0a84ff} .tile .i{font-size:34cqh;line-height:1.1} .tile b{font-size:15cqh;line-height:1.15} .tile{gap:3px;border-radius:20px} .tile span{font-size:12cqh;opacity:.8}
  .tile.off{opacity:.45;cursor:default}
  @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-template-rows:none;grid-auto-rows:110px;flex:none}section{overflow:visible}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
+
+ #definer{display:none;position:fixed;right:18px;bottom:18px;z-index:9;width:min(430px,92vw);background:#14161a;border:1px solid #3a3f47;border-radius:16px;padding:18px;flex-direction:column;gap:12px;box-shadow:0 10px 40px #000a}
+ #definer .pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,52px);gap:8px;justify-content:center}
+ #definer button:disabled{opacity:.4;cursor:default}
 </style></head><body>
+<div id="definer" style="display:none">
+ <div style="display:flex;justify-content:space-between;align-items:center"><b>Definir la posición base</b><button class="s" style="padding:4px 12px" onclick="$('definer').style.display='none'">Cerrar</button></div>
+ <small>1) Lleva la cámara a la esquina (el origen). 2) Muévela con las flechas mirando el vídeo hasta donde quieras. 3) Guarda.</small>
+ <button class="mv" onclick="defDo({tile:'homecorner'})">1. Ir a la esquina (origen)</button>
+ <div class="pad">
+  <span></span><button class="mv s" onclick="defDo({tile:'nudge',dir:'0',ms:stepMs})">▲</button><span></span>
+  <button class="mv s" onclick="defDo({tile:'nudge',dir:'6',ms:stepMs})">◀</button><span></span><button class="mv s" onclick="defDo({tile:'nudge',dir:'2',ms:stepMs})">▶</button>
+  <span></span><button class="mv s" onclick="defDo({tile:'nudge',dir:'4',ms:stepMs})">▼</button><span></span>
+ </div>
+ <div style="display:flex;gap:8px;align-items:center;justify-content:center"><small>Paso:</small>
+  <button class="st" data-ms="100" onclick="stepMs=100;renderDefiner()">fino</button><button class="st" data-ms="500" onclick="stepMs=500;renderDefiner()">medio</button><button class="st" data-ms="2000" onclick="stepMs=2000;renderDefiner()">grande</button></div>
+ <small id="defpos"></small>
+ <button id="defsave" onclick="defDo({tile:'savehome'})">3. Guardar aquí la posición base</button>
+ <button class="mv s" onclick="defDo({tile:'homepos'})">Probar: ir a la posición base guardada</button>
+ <small id="defmsg" class="ok"></small>
+</div>
 <div id="banner">🏠 MODO CASA ACTIVADO · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso</div>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
@@ -113,7 +133,7 @@ async function save(){
  load();
 }
 async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
-const TILES=[['home','🏠','Modo casa'],['homecorner','⌖','Esquina (origen)'],['homepos','📍','Posición base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
+const TILES=[['home','🏠','Modo casa'],['homecorner','⌖','Esquina (origen)'],['homepos','📍','Posición base'],['define','🧭','Definir base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
 let cam={ok:false,dps:{}};
 function tileState(id){const d=cam.dps,v=k=>d[k];
  switch(id){
@@ -123,6 +143,7 @@ function tileState(id){const d=cam.dps,v=k=>d[k];
   case 'sensitivity':{const n=+v('106');return [n>=1,['Baja','Media','Alta'][n]||'?']}
   case 'sound':return [!!v('139'),v('139')?'Activado':'Desactivado'];
   case 'hearing':{const n=+v('140');return [n>=1,['Bajo','Alto'][n]||'?']}
+  case 'define':return [false,'Abrir'];
   case 'homepos':case 'homecorner':return [!!cam.home_busy,cam.home_busy?'Moviendo…':'Ir'];
   case 'siren':return [!!v('159'),v('159')?'Sonando':'Probar'];
   case 'speaker':return [false,v('160')!==undefined?'Volumen '+v('160'):'?'];
@@ -133,9 +154,26 @@ function renderTiles(){
   return `<div class="tile${on?' on':''}${off?' off':''}" onclick="tap('${id}')"><div class="i">${ic}</div><b>${t}</b><span>${off?'—':st}</span></div>`}).join('');
  $('camnote').textContent=cam.ok?'':'La cámara no responde ahora mismo.';
 }
-async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}catch(e){cam={ok:false,dps:{}}} renderTiles()}
+async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}catch(e){cam={ok:false,dps:{}}} renderTiles();renderDefiner()}
+let stepMs=500;
+function renderDefiner(){
+ if($('definer').style.display==='none')return;
+ const busy=!!cam.home_busy,p=cam.pos;
+ $('defpos').innerHTML=busy?'Moviendo…':p?`Desde la esquina: <b>${p[0]} ms</b> a la derecha · <b>${p[1]} ms</b> abajo`:'Posición desconocida: pulsa primero «1. Ir a la esquina»';
+ document.querySelectorAll('#definer button.mv').forEach(b=>b.disabled=busy||!cam.ok);
+ $('defsave').disabled=busy||!p;
+ document.querySelectorAll('#definer button.st').forEach(b=>b.classList.toggle('s',+b.dataset.ms!==stepMs));
+ if(busy)setTimeout(loadCamera,700);
+}
+async function defDo(body){
+ $('defmsg').textContent='';
+ const r=await fetch('/admin/camera',{method:'POST',body:JSON.stringify(body)});
+ if(body.tile==='savehome')$('defmsg').textContent=r.ok?'Guardada ✓ (se copia al otro servidor y a las apps)':'No se pudo guardar: ve antes a la esquina';
+ setTimeout(loadCamera,300);
+}
 async function tap(id){
  if(id==='home')return toggleHome();
+ if(id==='define'){$('definer').style.display='flex';return renderDefiner()}
  if(!cam.ok)return;
  if((id==='homepos'||id==='homecorner')&&cam.home_busy)return;
  const r=await fetch('/admin/camera',{method:'POST',body:JSON.stringify({tile:id})});

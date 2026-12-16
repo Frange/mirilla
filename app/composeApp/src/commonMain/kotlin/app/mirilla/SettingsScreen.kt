@@ -162,6 +162,46 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                 TextButton(onClick = { ConfigStore.remoteBytes = 0; used = 0 }) { Text("Poner el contador a cero") }
                 if (alerts != null) {
                     HorizontalDivider()
+                    Text("Definir la posición base", style = MaterialTheme.typography.titleMedium)
+                    Text("1) Ve a la esquina (el origen). 2) Mueve con las flechas mirando el vídeo. 3) Guarda. Vale para todas las apps y admin.", style = MaterialTheme.typography.bodySmall)
+                    val ptzScope = rememberCoroutineScope()
+                    var ptz by remember { mutableStateOf<PtzState?>(null) }
+                    var step by remember { mutableStateOf(500) }
+                    var ptzNote by remember { mutableStateOf("") }
+                    LaunchedEffect(Unit) { while (true) { ptz = alerts.ptz(); kotlinx.coroutines.delay(1_000) } }
+                    val free = ptz?.busy == false
+                    fun order(tile: String, dir: String = "") = ptzScope.launch {
+                        val ok = alerts.ptzDo(tile, dir, step)
+                        ptzNote = if (tile == "savehome") (if (ok) "Posición base guardada" else "No se pudo guardar: ve antes a la esquina") else if (ok) "" else "El servidor no contesta"
+                        ptz = alerts.ptz()
+                    }
+                    Button(onClick = { order("homecorner") }, enabled = free) { Text("1. Ir a la esquina (origen)") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("6" to "◀", "0" to "▲", "4" to "▼", "2" to "▶").forEach { (dir, label) ->
+                            OutlinedButton(onClick = { order("nudge", dir) }, enabled = free) { Text(label) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Paso:", style = MaterialTheme.typography.bodySmall)
+                        listOf(100 to "fino", 500 to "medio", 2000 to "grande").forEach { (ms, label) ->
+                            if (step == ms) Button(onClick = {}) { Text(label) } else OutlinedButton(onClick = { step = ms }) { Text(label) }
+                        }
+                    }
+                    Text(
+                        when {
+                            ptz == null -> "El servidor no contesta"
+                            ptz?.busy == true -> "Moviendo…"
+                            ptz?.right == null -> "Posición desconocida: pulsa primero «Ir a la esquina»"
+                            else -> "Desde la esquina: ${ptz?.right} ms a la derecha · ${ptz?.down} ms abajo"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { order("savehome") }, enabled = free && ptz?.right != null) { Text("3. Guardar aquí") }
+                        OutlinedButton(onClick = { order("homepos") }, enabled = free) { Text("Probar") }
+                    }
+                    if (ptzNote.isNotEmpty()) Text(ptzNote, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
                     PhonesSection(alerts)
                 }
                 HorizontalDivider()

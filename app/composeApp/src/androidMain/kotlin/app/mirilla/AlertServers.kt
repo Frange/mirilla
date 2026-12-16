@@ -134,6 +134,22 @@ internal object AlertServers {
         (known().ifEmpty { discover() }).map { post("$it/admin/settings", body.toString()) }.any { it }
     }
 
+    /** Movimientos de la cámara que hace el servidor (con tiempos exactos): ir a la esquina, a la base, pasos y guardar. */
+    suspend fun ptzDo(tile: String, dir: String, ms: Int): Boolean = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("tile", tile).put("dir", dir).put("ms", ms).toString()
+        (known().ifEmpty { discover() }).any { post("$it/admin/camera", body) }
+    }
+
+    suspend fun ptz(): PtzState? = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/admin/camera") }?.let { text ->
+            runCatching {
+                val json = JSONObject(text)
+                val pos = json.optJSONArray("pos")
+                PtzState(json.optBoolean("home_busy"), pos?.getInt(0), pos?.getInt(1))
+            }.getOrNull()
+        }
+    }
+
     /** El código de depuración lo comprueba el servidor: cierto/falso, o null si ninguno contesta. */
     suspend fun unlock(code: String): Boolean? {
         val servers = withContext(Dispatchers.IO) { known().ifEmpty { discover() } }

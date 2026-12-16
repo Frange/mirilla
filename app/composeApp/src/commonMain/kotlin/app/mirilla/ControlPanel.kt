@@ -144,7 +144,10 @@ fun ControlPanel(
                     }
                 }
             }
-            TileGrid(tiles(controller, full, alertsTile) { help = it }, big = !full, if (full) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f))
+            TileGrid(tiles(controller, full, alertsTile, goHome = {
+                // La lleva el servidor (tiempos exactos); si no contesta, la mueve la propia app
+                panelScope.launch { if (alerts?.ptzDo?.invoke("homepos", "", 0) != true) controller.goHome { help = it } }
+            }) { help = it }, big = !full, if (full) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f))
             // Solo se escribe algo si hay un aviso o, en modo completo, la ayuda del botón
             val message = notice.ifEmpty { if (full) help else "" }
             if (message.isNotEmpty()) {
@@ -160,6 +163,7 @@ private fun tiles(
     controller: CameraController,
     full: Boolean,
     alertsTile: Tile?,
+    goHome: () -> Unit,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
     val values = controller.values
@@ -184,7 +188,7 @@ private fun tiles(
     alertsTile?.let { add(it) }
     add(Tile(Icons.Filled.Home, "Posición base: ir", false, "Lleva la cámara a la posición base") {
         showHelp("Lleva la cámara a la posición base")
-        controller.goHome { showHelp(it) }
+        goHome()
     })
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
