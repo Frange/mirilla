@@ -355,6 +355,15 @@ def make_handler(app):
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all())}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
+            if self.path == "/config":
+                # The camera connection for the apps: only for devices on the home network itself (not the VPN)
+                if not ipaddress.ip_address(self.client_address[0]).is_private:
+                    return self.send_error(403)
+                c = app.cfg["camera"]
+                return self.reply(200, json.dumps({
+                    "host": c["host"], "port": c["rtsp_port"], "user": c["rtsp_user"], "password": c["rtsp_password"],
+                    "deviceId": c["device_id"], "localKey": c["local_key"],
+                }).encode())
             if self.path == "/events":
                 return self.reply(200, json.dumps(app.recent).encode())
             if self.path.startswith("/photo/"):

@@ -42,8 +42,6 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
     var password by remember { mutableStateOf(initial.password) }
     var deviceId by remember { mutableStateOf(initial.deviceId) }
     var localKey by remember { mutableStateOf(initial.localKey) }
-    var passphrase by remember { mutableStateOf("") }
-    var server by remember { mutableStateOf(ConfigStore.server) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
@@ -62,13 +60,6 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
         }
     }
 
-    fun import(data: ByteArray) = run {
-        // Trae todo lo necesario: se guarda y se conecta sin más pasos
-        onSave(openConfig(data, passphrase))
-    }
-
-    val files = rememberFileActions(onOpened = { import(it) }, onMessage = { message = it })
-    val canShare = passphrase.length >= 8
 
     @Composable
     fun field(value: String, onChange: (String) -> Unit, label: String, secret: Boolean = false, error: Boolean = false) {
@@ -139,14 +130,7 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                 TextButton(onClick = { if (ConfigStore.fullMode) page = 1 else asking = true }) { Text("Depuración") }
             } else {
                 Text("Depuración", style = MaterialTheme.typography.headlineSmall)
-                Text("Avanzado: usuario y puerto, claves del control, copia entre dispositivos y móviles que reciben avisos.", style = MaterialTheme.typography.bodySmall)
-                field(user, { user = it }, "Usuario (normalmente admin)")
-                field(port, { port = it.filter(Char::isDigit) }, "Puerto de vídeo (normalmente 8554)", error = portNumber == null)
-                field(deviceId, { deviceId = it.trim() }, "Device ID de Tuya")
-                field(localKey, { localKey = it.trim() }, "Local key (16 caracteres)", secret = true,
-                    error = localKey.isNotEmpty() && localKey.length != 16)
-                Button(enabled = host.isNotBlank() && portNumber != null, onClick = { onSave(current()) }) { Text("Guardar") }
-                HorizontalDivider()
+                Text("Avanzado: posición base de la cámara y móviles que reciben avisos.", style = MaterialTheme.typography.bodySmall)
                 Text("Posición base de la cámara", style = MaterialTheme.typography.titleMedium)
                 Text("La cámara irá a la esquina; la mueves a tu sitio y la guardas. Luego la casita del centro de las flechas vuelve a ella.", style = MaterialTheme.typography.bodySmall)
                 var auto by remember { mutableStateOf(ConfigStore.autoHome) }
@@ -154,31 +138,10 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                     Switch(auto, { auto = it; ConfigStore.autoHome = it })
                     Text("Volver sola a la posición base tras 30 s sin tocar la cámara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedButton(enabled = onCancel != null && deviceId.isNotBlank(), onClick = {
+                OutlinedButton(enabled = onCancel != null && initial.canControl, onClick = {
                     HomeRequest.pending = true
                     onCancel?.invoke()
                 }) { Text("Fijar posición base") }
-                HorizontalDivider()
-                Text("Copiar entre dispositivos", style = MaterialTheme.typography.titleMedium)
-                field(passphrase, { passphrase = it }, "Frase de cifrado (mínimo 8 caracteres)", secret = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = canShare, onClick = { run { files.save(sealConfig(current(), passphrase)) } }) {
-                        Text("Exportar")
-                    }
-                    OutlinedButton(enabled = canShare, onClick = files.open) { Text("Importar") }
-                }
-                field(server, { server = it.trim(); ConfigStore.server = server }, "Servidor de casa (IP del marco)")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = canShare && server.isNotBlank(), onClick = {
-                        run {
-                            uploadToServer(server, sealConfig(current(), passphrase))
-                            message = "Claves guardadas en el servidor"
-                        }
-                    }) { Text("Subir") }
-                    OutlinedButton(enabled = canShare && server.isNotBlank(), onClick = {
-                        run { import(downloadFromServer(server)) }
-                    }) { Text("Descargar") }
-                }
                 if (alerts != null) {
                     HorizontalDivider()
                     PhonesSection(alerts)

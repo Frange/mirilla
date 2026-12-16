@@ -34,6 +34,9 @@ expect fun rememberAlerts(onMessage: (String) -> Unit): Alerts?
 @Composable
 expect fun BackHandler(enabled: Boolean, onBack: () -> Unit)
 
+/** La conexión de la cámara, pedida a los servidores de casa si se está en su wifi; null si no se encuentran. */
+expect suspend fun fetchHomeConfig(): CameraConfig?
+
 /** Direcciones de la red de casa que parecen una cámara (puerto de vídeo abierto). */
 expect suspend fun findCameras(): List<String>
 

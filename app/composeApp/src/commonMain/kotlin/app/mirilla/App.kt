@@ -51,6 +51,15 @@ fun App() {
           Box(Modifier.fillMaxSize()) {
             var config by remember { mutableStateOf(ConfigStore.load()) }
             var editing by remember { mutableStateOf(config.host.isBlank()) }
+            // En el wifi de casa, la conexión de la cámara se pide sola a los servidores
+            LaunchedEffect(Unit) {
+                val home = runCatching { fetchHomeConfig() }.getOrNull() ?: return@LaunchedEffect
+                if (home != config) {
+                    if (config.host.isBlank()) editing = false
+                    ConfigStore.save(home)
+                    config = home
+                }
+            }
             if (editing) {
                 Box(Modifier.safeDrawingPadding()) {
                     SettingsScreen(
