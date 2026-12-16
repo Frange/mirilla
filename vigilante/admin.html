@@ -80,8 +80,8 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes'];
-let homeMode=0,rev='';
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes'];
+let homeMode=0,rev='',adminMin=5;
 const FIELDS=[
  ['name','Nombre de este servidor','text',null],
  ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto'],
@@ -95,7 +95,8 @@ const FIELDS=[
  ['corner_tilt_s','Esquina: segundos hacia arriba','number',null],
  ['home_right_ms','Base: derecha desde la esquina (ms)','number',null],
  ['home_down_ms','Base: abajo desde la esquina (ms)','number',null],
- ['remote_view_minutes','Vídeo sin wifi: minutos máx. (0 = sin límite)','number',null],
+ ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null],
+ ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']]],
  ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']]],
 ];
@@ -105,7 +106,7 @@ async function load(){
  const d=await (await fetch('/admin/data')).json(); rev=d.status.rev;
  $('name').textContent=d.status.name;
  $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos · versión ${esc(d.status.version||'?')}</small>`;
- homeMode=+d.settings.home_mode||0; renderTiles();
+ adminMin=+d.settings.admin_view_minutes; homeMode=+d.settings.home_mode||0; renderTiles();
  if(!$('form').children.length){
   $('form').innerHTML=FIELDS.map(([k,t0,type,extra])=>{
    const t=t0+(SHARED.includes(k)?' ★':'');
@@ -197,7 +198,7 @@ function togglePlay(){playing?stopLive():playLive()}
 function toggleMute(){const v=$('live');v.muted=!v.muted;liveUi()}
 $('live').addEventListener('playing',()=>{$('livemsg').textContent=''});
 $('live').addEventListener('error',()=>{if(playing)stopLive('Sin señal: otra vista abierta o la cámara no responde')});
-$('live').addEventListener('ended',()=>stopLive('El vídeo se ha parado'));
+$('live').addEventListener('ended',()=>stopLive(adminMin>0?`Vídeo parado a los ${adminMin} min para no gastar. Pulsa Reproducir.`:'El vídeo se ha parado'));
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing){stopLive();window._resume=true}}else if(window._resume){window._resume=false;playLive()}});
 window.addEventListener('pagehide',()=>{if(playing)stopLive()});
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}

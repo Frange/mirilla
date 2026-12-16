@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -51,6 +51,7 @@ EDITABLE = {
     "home_right_ms": ("int", 0, 30000),
     "home_down_ms": ("int", 0, 30000),
     "remote_view_minutes": ("int", 0, 120),
+    "admin_view_minutes": ("int", 0, 120),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
 }
@@ -63,7 +64,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -135,6 +136,7 @@ def load_config(path):
     cfg.setdefault("corner_tilt_s", 5)
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
     cfg.setdefault("home_down_ms", 6500)    # ...and downwards; the app reads these
+    cfg.setdefault("admin_view_minutes", 5)   # the admin page stops its live video after this many minutes (0 = no limit)
     cfg.setdefault("remote_view_minutes", 5)  # video limit when the app is away from home (0 = no limit)
     cfg.setdefault("immich_photos", 1)
     cfg.setdefault("immich_videos", 1)
@@ -878,7 +880,8 @@ def make_handler(app):
                 self.send_header("Content-Type", "video/mp4")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                end = time.time() + 600  # stops by itself after 10 minutes
+                minutes = int(app.cfg.get("admin_view_minutes", 5))
+                end = time.time() + (minutes * 60 if minutes > 0 else 86400)  # stops by itself; the admin page offers to resume
                 while time.time() < end:
                     chunk = proc.stdout.read1(65536)
                     if not chunk:
