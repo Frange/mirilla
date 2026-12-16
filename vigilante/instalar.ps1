@@ -5,9 +5,26 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 if (-not (Test-Path config.json)) { throw "config.json is missing (see config.example.json)" }
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python is not installed: winget install Python.Python.3.12" }
-if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw "ffmpeg is not installed: winget install Gyan.FFmpeg" }
-python -m venv venv
+# Refresh PATH (programs just installed with winget are not in this window's PATH yet)
+$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+function Find-Program($name, $patterns) {
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($p in $patterns) {
+        $hit = Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    return $null
+}
+$pythonExe = Find-Program "python" @("C:\Users\*\AppData\Local\Programs\Python\Python3*\python.exe", "C:\Program Files\Python3*\python.exe")
+if (-not $pythonExe) { throw "Python is not installed: winget install Python.Python.3.12 (in a normal, non-admin PowerShell)" }
+$ffmpegExe = Find-Program "ffmpeg" @("C:\Users\*\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin\ffmpeg.exe", "C:\Users\*\AppData\Local\Microsoft\WinGet\Links\ffmpeg.exe", "C:\ProgramData\chocolatey\bin\ffmpeg.exe")
+if (-not $ffmpegExe) { throw "ffmpeg is not installed: winget install Gyan.FFmpeg (in a normal, non-admin PowerShell)" }
+# The task runs as SYSTEM, which does not see your PATH: store the full ffmpeg path in config.json
+$config = Get-Content config.json -Raw | ConvertFrom-Json
+$config | Add-Member -NotePropertyName ffmpeg -NotePropertyValue $ffmpegExe -Force
+$config | ConvertTo-Json -Depth 10 | Set-Content config.json -Encoding UTF8
+& $pythonExe -m venv venv
 & .\venv\Scripts\pip.exe install -q -r requirements.txt
 $python = Join-Path $PSScriptRoot "venv\Scripts\pythonw.exe"
 $action = New-ScheduledTaskAction -Execute $python -Argument "vigilante.py --config config.json" -WorkingDirectory $PSScriptRoot
