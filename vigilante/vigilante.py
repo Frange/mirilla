@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.16.0"
+VERSION = "1.16.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -452,9 +452,11 @@ class Vigilante:
             log.info("Home mode on: no photo, no video, no upload, no push (%s)", kind)
             return
         taken = datetime.datetime.now().astimezone()
-        time.sleep(float(self.cfg["photo_delay_seconds"]))  # the person is usually still entering the frame
         folder = self.photos / taken.strftime("%Y-%m-%d")
         folder.mkdir(parents=True, exist_ok=True)
+        # The video starts right now, in parallel: it must not wait for the photo delay, the photo, the push or the upload
+        threading.Thread(target=self.clip, args=(folder, taken), daemon=True).start()
+        time.sleep(float(self.cfg["photo_delay_seconds"]))  # the person is usually still entering the frame
         path = folder / f"{taken.strftime('%H-%M-%S')}_{secrets.token_hex(3)}.jpg"
         try:
             self.snapshot(path)
@@ -479,7 +481,6 @@ class Vigilante:
                 self.immich.upload(path, taken)
             except Exception as e:
                 log.warning("Immich upload failed: %s", e)
-        self.clip(folder, taken)
 
     def thumbnail(self, path):
         """A very small JPEG as base64: a push message can carry at most ~4 KB in total."""
