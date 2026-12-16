@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,33 +53,45 @@ suspend fun checkUpdate(): UpdateInfo? {
     return assets[name]?.let { UpdateInfo(version, it) }
 }
 
-/** Aviso de versión nueva, con un botón que la descarga y la instala. */
+/**
+ * Si hay una versión nueva, la app no se puede usar hasta instalarla (el servidor y la app evolucionan juntos).
+ * Si no se puede consultar GitHub (sin internet) o la versión nueva aún no tiene fichero para esta plataforma, se deja pasar.
+ */
 @Composable
-fun UpdateBanner(modifier: Modifier) {
+fun UpdateGate(content: @Composable () -> Unit) {
     var info by remember { mutableStateOf<UpdateInfo?>(null) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { info = runCatching { checkUpdate() }.getOrNull() }
-    val update = info ?: return
-    Card(modifier) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Hay una versión nueva de Mirilla: ${update.version}")
-            if (status.isNotEmpty()) Text(status)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            runCatching { installUpdate(update) { status = it } }
-                                .onFailure { status = "No se ha podido actualizar: ${it.message}" }
-                            busy = false
-                        }
-                    },
-                ) { Text("Actualizar") }
-                TextButton(enabled = !busy, onClick = { info = null }) { Text("Luego") }
-            }
+    LaunchedEffect(Unit) {
+        while (true) {
+            runCatching { checkUpdate() }.getOrNull()?.let { info = it }
+            kotlinx.coroutines.delay(600_000)
         }
+    }
+    val update = info
+    if (update == null) {
+        content()
+        return
+    }
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Hay una versión nueva de Mirilla", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text("Tienes la $APP_VERSION y está la ${update.version}. Hay que actualizar para seguir usando la app.", textAlign = TextAlign.Center)
+        if (status.isNotEmpty()) Text(status, textAlign = TextAlign.Center)
+        Button(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    runCatching { installUpdate(update) { status = it } }
+                        .onFailure { status = "No se ha podido actualizar: ${it.message}" }
+                    busy = false
+                }
+            },
+        ) { Text("Actualizar ahora") }
     }
 }

@@ -60,7 +60,10 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
                     deferred.await()
                 }
             }
-            delay(20_000)
+            // Cada 20 s, o enseguida si la app estaba minimizada y se vuelve a abrir (el túnel se levanta al momento)
+            val wasHidden = !appVisible.value
+            var waited = 0
+            while (waited < 20_000 && !(wasHidden && appVisible.value)) { delay(500); waited += 500 }
         }
     }
     LaunchedEffect(Unit) {

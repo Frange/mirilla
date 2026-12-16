@@ -59,6 +59,7 @@ private val MirillaColors = darkColorScheme(
 fun App() {
     MaterialTheme(colorScheme = MirillaColors) {
         Surface(Modifier.fillMaxSize()) {
+         UpdateGate {
           Box(Modifier.fillMaxSize()) {
             var config by remember { mutableStateOf(ConfigStore.load()) }
             var editing by remember { mutableStateOf(config.host.isBlank()) }
@@ -86,8 +87,8 @@ fun App() {
             } else {
                 LiveScreen(config, onSettings = { editing = true })
             }
-            UpdateBanner(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(8.dp))
           }
+         }
         }
     }
 }

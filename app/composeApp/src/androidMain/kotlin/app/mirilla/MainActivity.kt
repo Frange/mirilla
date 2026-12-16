@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         appVisible.value = false
+        // Minimizar cierra el túnel (con 10 s de margen para los saltos cortos, como el permiso de VPN)
+        window.decorView.postDelayed({ if (!appVisible.value) RemoteTunnel.stop() }, 10_000)
         super.onStop()
     }
 }
