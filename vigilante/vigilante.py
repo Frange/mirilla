@@ -8,6 +8,7 @@ primary does not answer (standby). Only one of them listens to the camera at a t
 Usage: python vigilante.py [--config config.json]
 """
 import argparse
+import base64
 import datetime
 import ipaddress
 import hashlib
@@ -195,6 +196,9 @@ class Vigilante:
         data = {"event": kind, "title": TITLES.get(kind, kind), "time": taken.strftime("%H:%M:%S"), "server": self.cfg["public_url"], "origin": self.cfg["name"]}
         if path:
             data["photo"] = "/photo/" + path.relative_to(self.photos).as_posix()
+            thumb = self.thumbnail(path)
+            if thumb:
+                data["thumb"] = thumb  # a tiny copy inside the push, so the phone shows something even away from home
         self.recent = (self.recent + [data])[-50:]
         self.notify(data)
         if path and self.immich:
@@ -202,6 +206,21 @@ class Vigilante:
                 self.immich.upload(path, taken)
             except Exception as e:
                 log.warning("Immich upload failed: %s", e)
+
+    def thumbnail(self, path):
+        """A very small JPEG as base64: a push message can carry at most ~4 KB in total."""
+        for width, quality in ((192, 10), (160, 14), (144, 18), (128, 22), (112, 26), (96, 30)):
+            try:
+                cmd = [self.cfg.get("ffmpeg", "ffmpeg"), "-y", "-loglevel", "error", "-i", str(path), "-vf", f"scale={width}:-2",
+                       "-frames:v", "1", "-q:v", str(quality), "-f", "mjpeg", "pipe:1"]
+                jpeg = subprocess.run(cmd, timeout=20, check=True, capture_output=True).stdout
+            except Exception as e:
+                log.warning("No thumbnail: %s", e)
+                return None
+            encoded = base64.b64encode(jpeg).decode()
+            if len(encoded) <= 2800:
+                return encoded
+        return None
 
     def snapshot(self, out):
         source = self.cfg.get("snapshot_source")  # for tests: any file or URL
@@ -312,7 +331,9 @@ def make_handler(app):
             pass
 
         def allowed(self):
-            if not ipaddress.ip_address(self.client_address[0]).is_private:
+            address = ipaddress.ip_address(self.client_address[0])
+            # home network, or Tailscale (100.64.0.0/10), which is a private VPN
+            if not (address.is_private or address in ipaddress.ip_network("100.64.0.0/10")):
                 self.send_error(403)
                 return False
             return True

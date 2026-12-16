@@ -22,9 +22,10 @@ class PushService : FirebaseMessagingService() {
         val time = data["time"].orEmpty()
         val from = data["origin"].orEmpty()
         // El aviso sale ya; si hay foto y llega a tiempo, lo completa
-        Notifier.show(this, title, time, null, from)
+        val thumb = data["thumb"]?.let { runCatching { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }.getOrNull() }
+        Notifier.show(this, title, time, thumb, from, preview = thumb != null)
         val photo = data["photo"] ?: return
         val jpeg = runBlocking { AlertServers.photo(data["server"].orEmpty(), photo) } ?: return
-        Notifier.show(this, title, time, jpeg, from)
+        Notifier.show(this, title, time, jpeg, from, fresh = false)
     }
 }

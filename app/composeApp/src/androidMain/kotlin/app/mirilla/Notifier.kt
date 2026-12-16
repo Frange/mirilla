@@ -21,12 +21,22 @@ private const val ALERT_ID = 2
 
 /** Muestra los avisos de la cámara: primero el texto y, cuando llega, la foto. */
 internal object Notifier {
-    fun show(context: Context, title: String, time: String, jpeg: ByteArray?, from: String = "") {
+    /**
+     * Un solo aviso en pantalla: si hay avisos sin leer, se suman sus horas y se enseña la última foto.
+     * [fresh] es falso cuando solo se completa con la foto un aviso que ya se había contado.
+     */
+    fun show(context: Context, title: String, time: String, jpeg: ByteArray?, from: String = "", preview: Boolean = false, fresh: Boolean = true) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        val prefs = context.getSharedPreferences("avisos", Context.MODE_PRIVATE)
+        // Si el aviso anterior sigue en pantalla, no se ha leído: se acumula; si no, se empieza de cero
+        val unread = manager.activeNotifications.any { it.id == ALERT_ID }
+        var times = if (unread) prefs.getString("horas", "").orEmpty().split(",").filter { it.isNotBlank() } else emptyList()
+        if (fresh || time !in times) times = (times + time).takeLast(10)
+        prefs.edit().putString("horas", times.joinToString(",")).apply()
         manager.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Movimiento y personas", NotificationManager.IMPORTANCE_HIGH))
         val picture = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        val saved = if (jpeg != null && picture != null) runCatching { savePhoto(context, jpeg) }.getOrNull() else null
-        manager.notify(ALERT_ID, build(context, title, time + if (from.isNotBlank()) " · $from" else "", picture, saved))
+        val saved = if (!preview && jpeg != null && picture != null) runCatching { savePhoto(context, jpeg) }.getOrNull() else null
+        manager.notify(ALERT_ID, build(context, title, times, from, picture, saved, preview))
     }
 
     private fun openApp(context: Context) = PendingIntent.getActivity(
@@ -47,16 +57,18 @@ internal object Notifier {
         return uri
     }
 
-    private fun build(context: Context, title: String, time: String, picture: Bitmap?, saved: Uri?): Notification {
+    private fun build(context: Context, title: String, times: List<String>, from: String, picture: Bitmap?, saved: Uri?, preview: Boolean): Notification {
+        val time = times.last()
+        val hours = times.joinToString(" · ") + if (from.isNotBlank()) " · $from" else ""
         val builder = Notification.Builder(context, ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_aviso)
-            .setContentTitle(title)
-            .setContentText(if (picture != null) "A las $time · toca para abrir la foto" else "A las $time")
+            .setContentTitle(if (times.size > 1) "${times.size} avisos de la cámara" else title)
+            .setContentText(if (times.size > 1) "A las $hours" else if (picture != null && !preview) "A las $hours · toca para abrir la foto" else "A las $hours")
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
         if (picture != null) {
             builder.setLargeIcon(picture)
-            builder.setStyle(Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?))
+            builder.setStyle(Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?).setSummaryText(if (times.size > 1) "Última foto, a las $time. Avisos: $hours" else null))
         }
         if (saved != null) {
             val view = PendingIntent.getActivity(
