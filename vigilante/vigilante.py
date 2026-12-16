@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.14.0"
+VERSION = "1.14.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -60,7 +60,7 @@ KEEP_EVENTS = 6  # the admin page shows (and the server remembers) the last aler
 
 # Switches the admin page may flip on the camera: tile -> (data point, kind). Nothing else can be written.
 CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivity": (106, "cycle3"), "sound": (139, "bool"),
-                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home")}
+                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
 SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "immich_photos", "immich_videos")
@@ -644,6 +644,8 @@ class Vigilante:
         dp, kind = spec
         if kind == "home":
             return self.camera_home()
+        if kind == "corner":
+            return self.camera_home(corner_only=True)
         with self.camera_lock:
             dev, dps = self.camera_dev()
             cur = dps.get(str(dp))
@@ -661,31 +663,44 @@ class Vigilante:
                     threading.Timer(5, lambda: self.camera_set(dp, False)).start()
             self.camera_cache = (0, dps, True)
 
-    def camera_home(self):
+    def camera_home(self, corner_only=False):
         """Same as the app's Base position button: to the top-left corner, then right and down for the set times."""
         if self.home_busy:
             return
         self.home_busy = time.time()
-        threading.Thread(target=self._home_run, daemon=True).start()
+        threading.Thread(target=self._home_run, args=(corner_only,), daemon=True).start()
 
-    def _home_run(self):
+    def _home_run(self, corner_only=False):
         try:
             pan, tilt = int(self.cfg["corner_pan_s"]), int(self.cfg["corner_tilt_s"])
             right, down = int(self.cfg["home_right_ms"]), int(self.cfg["home_down_ms"])
             # the camera's own movement must not be taken for an alarm
             self.pause_until = time.time() + pan + tilt + (right + down) / 1000 + 25
-            dev = self.camera_dev()[0]
+            holder = [self.camera_dev()[0]]
+
+            def send(dp, value):
+                # a command the camera did not take (error answer) is repeated on a fresh connection; a lost "stop" would leave it moving
+                for attempt in range(4):
+                    answer = holder[0].set_value(dp, value)
+                    if not (isinstance(answer, dict) and answer.get("Error")):
+                        return
+                    log.warning("Camera refused DP %s=%s (%s), retrying", dp, value, answer.get("Error"))
+                    time.sleep(0.5)
+                    holder[0] = self.camera_dev()[0]
 
             def move(direction, seconds):
                 if seconds <= 0:
                     return
-                dev.set_value(119, direction)
+                send(119, direction)
                 time.sleep(seconds)
-                dev.set_value(116, True)
+                send(116, True)
                 time.sleep(0.3)
 
             move("6", pan)                                  # all the way left
             move("0", tilt)                                 # all the way up
+            if corner_only:
+                log.info("Camera sent to the top-left corner (origin) from the admin page")
+                return
             move("2", max(0, right - 150) / 1000)           # 150 ms: the camera keeps moving a little after the stop
             move("4", max(0, down - 150) / 1000)
             log.info("Camera sent to the base position from the admin page")

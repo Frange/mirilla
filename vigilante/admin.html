@@ -22,7 +22,7 @@
  body{transition:background .4s} body.home{background:#12301f}
  #banner{display:none;background:#1f8a4c;color:#fff;font-weight:600;text-align:center;padding:10px 14px;border-radius:12px;font-size:1rem;letter-spacing:.02em}
  body.home #banner{display:block} body.home section{background:#193a28}
- #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:10px;flex:1;min-height:0}
+ #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:10px;flex:1;min-height:0}
  .tile{container-type:size;background:#2c2c2e;border-radius:16px;padding:6px;text-align:center;cursor:pointer;user-select:none;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px}
  .tile.on{background:#0a84ff} .tile .i{font-size:34cqh;line-height:1.1} .tile b{font-size:15cqh;line-height:1.15} .tile{gap:3px;border-radius:20px} .tile span{font-size:12cqh;opacity:.8}
  .tile.off{opacity:.45;cursor:default}
@@ -113,7 +113,7 @@ async function save(){
  load();
 }
 async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
-const TILES=[['home','🏠','Modo casa'],['homepos','📍','Posición base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
+const TILES=[['home','🏠','Modo casa'],['homecorner','⌖','Esquina (origen)'],['homepos','📍','Posición base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
 let cam={ok:false,dps:{}};
 function tileState(id){const d=cam.dps,v=k=>d[k];
  switch(id){
@@ -123,7 +123,7 @@ function tileState(id){const d=cam.dps,v=k=>d[k];
   case 'sensitivity':{const n=+v('106');return [n>=1,['Baja','Media','Alta'][n]||'?']}
   case 'sound':return [!!v('139'),v('139')?'Activado':'Desactivado'];
   case 'hearing':{const n=+v('140');return [n>=1,['Bajo','Alto'][n]||'?']}
-  case 'homepos':return [!!cam.home_busy,cam.home_busy?'Moviendo…':'Ir'];
+  case 'homepos':case 'homecorner':return [!!cam.home_busy,cam.home_busy?'Moviendo…':'Ir'];
   case 'siren':return [!!v('159'),v('159')?'Sonando':'Probar'];
   case 'speaker':return [false,v('160')!==undefined?'Volumen '+v('160'):'?'];
  }}
@@ -137,7 +137,7 @@ async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}
 async function tap(id){
  if(id==='home')return toggleHome();
  if(!cam.ok)return;
- if(id==='homepos'&&cam.home_busy)return;
+ if((id==='homepos'||id==='homecorner')&&cam.home_busy)return;
  const r=await fetch('/admin/camera',{method:'POST',body:JSON.stringify({tile:id})});
  if(!r.ok)$('camnote').textContent='No se pudo cambiar: la cámara no responde.';
  setTimeout(loadCamera,600);

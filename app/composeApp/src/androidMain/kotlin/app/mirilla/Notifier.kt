@@ -40,7 +40,7 @@ internal object Notifier {
     }
 
     private fun openApp(context: Context) = PendingIntent.getActivity(
-        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE,
+        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE,
     )
 
     // La foto queda en la galería (Imágenes/Mirilla): se puede abrir, compartir o borrar desde ahí
@@ -108,6 +108,7 @@ internal object Notifier {
             builder.addAction(Notification.Action.Builder(null, "Abrir foto", view).build())
             builder.addAction(Notification.Action.Builder(null, "Compartir", share).build())
         }
+        builder.addAction(Notification.Action.Builder(null, "Abrir app", openApp(context)).build())
         return builder.build()
     }
 }
