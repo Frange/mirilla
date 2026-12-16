@@ -12,8 +12,8 @@ import kotlin.time.TimeSource
 private const val FAILURES_TO_LOSE = 3
 
 /** Tiempo de giro hasta los topes: a la izquierda y luego arriba (el recorrido completo de la cámara). */
-private const val PAN_SWEEP_S = 18
-private const val TILT_SWEEP_S = 7
+private const val PAN_SWEEP_S = 13
+private const val TILT_SWEEP_S = 5
 
 /** La cámara se mueve algo más que el tiempo que se mantiene la orden (retraso al arrancar y parar). */
 private const val BIAS_MS = 150L
@@ -159,7 +159,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         moving = null
         lastStop = TimeSource.Monotonic.markNow()
         write(Dp.PTZ_STOP, true)
-        pauseServers(10, always = true)
+        pauseServers(20, always = true)
         if (!homeBusy && !settingHome) {
             movedFromHome = true
             scheduleReturn()
@@ -190,8 +190,11 @@ class CameraController(private val control: CameraControl, private val scope: Co
 
     private suspend fun toCorner(prefix: String) {
         halt()
+        // Si se sabe dónde está, solo se gira lo necesario (más un margen); si no, el recorrido completo
+        val panSeconds = if (positionKnown) minOf(PAN_SWEEP_S, (maxOf(0L, travelX) / 1000).toInt() + 3) else PAN_SWEEP_S
+        val tiltSeconds = if (positionKnown) minOf(TILT_SWEEP_S, (maxOf(0L, -travelY) / 1000).toInt() + 2) else TILT_SWEEP_S
         // Solo direcciones simples (las de las flechas): primero a la izquierda y luego arriba
-        for ((direction, seconds, where) in listOf(Triple("6", PAN_SWEEP_S, "a la izquierda"), Triple("0", TILT_SWEEP_S, "arriba"))) {
+        for ((direction, seconds, where) in listOf(Triple("6", panSeconds, "a la izquierda"), Triple("0", tiltSeconds, "arriba"))) {
             start(direction)
             for (left in seconds downTo 1) {
                 homeStatus = "$prefix\nLa cámara va hasta el tope $where: faltan $left s"
@@ -226,7 +229,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         homeBusy = true
         val travel = if (direct) kotlin.math.abs(home.first - travelX) + kotlin.math.abs(home.second - travelY)
         else kotlin.math.abs(home.first) + kotlin.math.abs(home.second)
-        pauseServers((if (direct) 0 else PAN_SWEEP_S + TILT_SWEEP_S) + 20 + (travel / 1000).toInt(), always = true)
+        pauseServers((if (direct) TILT_SWEEP_S else PAN_SWEEP_S + TILT_SWEEP_S) + 20 + (travel / 1000).toInt(), always = true)
         scope.launch {
             try {
                 if (direct) {
@@ -238,8 +241,21 @@ class CameraController(private val control: CameraControl, private val scope: Co
                     homeStatus = "Yendo a la posición base…"
                 }
                 val dx = home.first - travelX
-                val dy = home.second - travelY
                 run(if (dx >= 0) "2" else "6", hold(dx))
+                if (direct) {
+                    // Subir y bajar no van a la misma velocidad: en vertical se parte siempre del tope de arriba, que es exacto
+                    val seconds = minOf(TILT_SWEEP_S, (maxOf(0L, -travelY) / 1000).toInt() + 2)
+                    start("0")
+                    for (left in seconds downTo 1) {
+                        homeStatus = "Yendo a la posición base…\nSubiendo al tope: faltan $left s"
+                        delay(1000)
+                    }
+                    halt()
+                    delay(300)
+                    travelY = 0
+                    homeStatus = "Yendo a la posición base…"
+                }
+                val dy = home.second - travelY
                 run(if (dy >= 0) "0" else "4", hold(dy))
                 message("En la posición base")
                 movedFromHome = false
@@ -254,12 +270,19 @@ class CameraController(private val control: CameraControl, private val scope: Co
     fun fixHome() {
         if (homeBusy || settingHome) return
         homeBusy = true
-        pauseServers(PAN_SWEEP_S + TILT_SWEEP_S + 15, always = true)
+        pauseServers(PAN_SWEEP_S + TILT_SWEEP_S + 25 + ((ConfigStore.home?.let { kotlin.math.abs(it.first) + kotlin.math.abs(it.second) } ?: 0L) / 1000).toInt(), always = true)
         scope.launch {
             try {
                 toCorner("Fijar la posición base")
+                val previous = ConfigStore.home
+                if (previous != null) {
+                    homeStatus = "Acercando la cámara a tu posición anterior…"
+                    run(if (previous.first >= 0) "2" else "6", hold(previous.first))
+                    run(if (previous.second >= 0) "0" else "4", hold(previous.second))
+                }
                 settingHome = true
-                homeStatus = "Ya está en la esquina.\nMueve la cámara con las flechas hasta donde quieras la posición base y pulsa «Guardar base»."
+                homeStatus = if (previous != null) "Ya está cerca de tu posición anterior.\nAjústala con las flechas y pulsa «Guardar base»."
+                else "Ya está en la esquina.\nMueve la cámara con las flechas hasta donde quieras la posición base y pulsa «Guardar base»."
             } catch (e: Exception) {
                 homeStatus = ""
                 throw e
