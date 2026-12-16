@@ -33,7 +33,11 @@ private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>
     Triple("corner_tilt_s", "Esquina: arriba s", null),
     Triple("home_right_ms", "Base: derecha ms", null),
     Triple("home_down_ms", "Base: abajo ms", null),
-    Triple("remote_view_minutes", "Vídeo sin wifi: min", null),
+    Triple("remote_view_minutes", "Vídeo en apps sin wifi: min", null),
+    Triple("admin_view_minutes", "Vídeo en admin: min", null),
+    Triple("clip_seconds", "Seg. de vídeo (0 = no)", null),
+    Triple("keep_days", "Días que guarda fotos", null),
+    Triple("takeover_after_seconds", "Seg. antes de relevo", null),
     Triple("snapshot_stream", "Foto", listOf("stream0" to "HD", "stream1" to "SD")),
     Triple("clip_stream", "Vídeo", listOf("stream0" to "HD", "stream1" to "SD")),
 )
