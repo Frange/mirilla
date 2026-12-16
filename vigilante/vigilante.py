@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -59,7 +59,7 @@ KEEP_EVENTS = 6  # the admin page shows (and the server remembers) the last aler
 
 # Switches the admin page may flip on the camera: tile -> (data point, kind). Nothing else can be written.
 CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivity": (106, "cycle3"), "sound": (139, "bool"),
-                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume")}
+                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
 SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "immich_photos", "immich_videos")
@@ -411,6 +411,7 @@ class Vigilante:
         self.fcm = Fcm(cfg["fcm"]["service_account"])
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
         self.origins = {}
+        self.home_busy = 0
         self.live_lock = threading.Lock()  # one live view at a time (the camera allows few RTSP sessions)
         self.unlock_fails = {}
         self.wg = Wg(cfg["ddns"], Path(cfg["_settings_path"]).with_name("wg_peers.json")) if cfg.get("ddns") else None
@@ -629,6 +630,8 @@ class Vigilante:
         if spec is None:
             raise KeyError(tile)
         dp, kind = spec
+        if kind == "home":
+            return self.camera_home()
         with self.camera_lock:
             dev, dps = self.camera_dev()
             cur = dps.get(str(dp))
@@ -645,6 +648,39 @@ class Vigilante:
                     dev.set_value(dp, True)
                     threading.Timer(5, lambda: self.camera_set(dp, False)).start()
             self.camera_cache = (0, dps, True)
+
+    def camera_home(self):
+        """Same as the app's Base position button: to the top-left corner, then right and down for the set times."""
+        if self.home_busy:
+            return
+        self.home_busy = time.time()
+        threading.Thread(target=self._home_run, daemon=True).start()
+
+    def _home_run(self):
+        try:
+            pan, tilt = int(self.cfg["corner_pan_s"]), int(self.cfg["corner_tilt_s"])
+            right, down = int(self.cfg["home_right_ms"]), int(self.cfg["home_down_ms"])
+            # the camera's own movement must not be taken for an alarm
+            self.pause_until = time.time() + pan + tilt + (right + down) / 1000 + 25
+            dev = self.camera_dev()[0]
+
+            def move(direction, seconds):
+                if seconds <= 0:
+                    return
+                dev.set_value(119, direction)
+                time.sleep(seconds)
+                dev.set_value(116, True)
+                time.sleep(0.3)
+
+            move("6", pan)                                  # all the way left
+            move("0", tilt)                                 # all the way up
+            move("2", max(0, right - 150) / 1000)           # 150 ms: the camera keeps moving a little after the stop
+            move("4", max(0, down - 150) / 1000)
+            log.info("Camera sent to the base position from the admin page")
+        except Exception as e:
+            log.warning("Base position failed: %s", e)
+        finally:
+            self.home_busy = 0
 
     def camera_set(self, dp, value):
         try:
@@ -827,7 +863,7 @@ def make_handler(app):
                 return self.reply(200, json.dumps({"enabled": bool(app.wg), "peers": app.wg.listing() if app.wg else []}).encode())
             if self.path == "/admin/camera":
                 dps, ok = app.camera_state()
-                return self.reply(200, json.dumps({"ok": ok, "dps": dps}).encode())
+                return self.reply(200, json.dumps({"ok": ok, "dps": dps, "home_busy": bool(app.home_busy)}).encode())
             if self.path.startswith("/admin/wait"):
                 # Long poll: answers as soon as something changed (or after ~25 s), so the admin page is always current
                 known = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("v", [""])[0]

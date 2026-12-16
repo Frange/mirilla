@@ -9,6 +9,7 @@
  section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:hidden}
  h2{font-size:.85rem;margin:6px 0 0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
  small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.82rem}
+ select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239aa0a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 8px}
  input,select{width:100%;height:38px;padding:6px 10px;border-radius:8px;border:1px solid #3a3f47;background:#14161a;color:inherit;font-size:.95rem;margin:0}
  button{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:.95rem;cursor:pointer}
  button.s{background:#3a3f47} button.home{padding:22px 10px;font-size:1.05rem;background:#3a3f47} button.home.on{background:#3b82f6}
@@ -21,18 +22,18 @@
  body{transition:background .4s} body.home{background:#12301f}
  #banner{display:none;background:#1f8a4c;color:#fff;font-weight:600;text-align:center;padding:10px 14px;border-radius:12px;font-size:1rem;letter-spacing:.02em}
  body.home #banner{display:block} body.home section{background:#193a28}
- @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
- #tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
- .tile{background:#2c2c2e;border-radius:16px;padding:8px 6px;text-align:center;cursor:pointer;user-select:none;aspect-ratio:1.3/1;display:flex;flex-direction:column;justify-content:center;gap:2px}
- .tile.on{background:#0a84ff} .tile .i{font-size:2.2rem;line-height:1.1} .tile b{font-size:.95rem;line-height:1.15} .tile{gap:6px;border-radius:20px} .tile span{font-size:.82rem;opacity:.8}
+ #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:12px;flex:1;min-height:0}
+ .tile{background:#2c2c2e;border-radius:16px;padding:8px 6px;text-align:center;cursor:pointer;user-select:none;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px}
+ .tile.on{background:#0a84ff} .tile .i{font-size:clamp(1.4rem,4.2vh,2.4rem);line-height:1.1} .tile b{font-size:clamp(.72rem,1.7vh,.95rem);line-height:1.15} .tile{gap:6px;border-radius:20px} .tile span{font-size:clamp(.68rem,1.5vh,.82rem);opacity:.8}
  .tile.off{opacity:.45;cursor:default}
+ @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-template-rows:none;grid-auto-rows:110px;flex:none}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
 </style></head><body>
 <div id="banner">🏠 MODO CASA ACTIVADO · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso</div>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
   <div id="livebox">
-   <video id="live" muted playsinline style="width:100%;aspect-ratio:16/9;max-height:30vh;background:#000;border-radius:14px;display:block"></video>
+   <video id="live" muted playsinline style="width:100%;aspect-ratio:16/9;max-height:24vh;background:#000;border-radius:14px;display:block"></video>
    <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
     <button class="s" id="playbtn" onclick="togglePlay()">⏸ Parar</button>
     <button class="s" id="mutebtn" onclick="toggleMute()">🔇 Sin sonido</button>
@@ -112,7 +113,7 @@ async function save(){
  load();
 }
 async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
-const TILES=[['home','🏠','Modo casa'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
+const TILES=[['home','🏠','Modo casa'],['homepos','📍','Posición base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
 let cam={ok:false,dps:{}};
 function tileState(id){const d=cam.dps,v=k=>d[k];
  switch(id){
@@ -122,6 +123,7 @@ function tileState(id){const d=cam.dps,v=k=>d[k];
   case 'sensitivity':{const n=+v('106');return [n>=1,['Baja','Media','Alta'][n]||'?']}
   case 'sound':return [!!v('139'),v('139')?'Activado':'Desactivado'];
   case 'hearing':{const n=+v('140');return [n>=1,['Bajo','Alto'][n]||'?']}
+  case 'homepos':return [!!cam.home_busy,cam.home_busy?'Moviendo…':'Ir'];
   case 'siren':return [!!v('159'),v('159')?'Sonando':'Probar'];
   case 'speaker':return [false,v('160')!==undefined?'Volumen '+v('160'):'?'];
  }}
@@ -135,6 +137,7 @@ async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}
 async function tap(id){
  if(id==='home')return toggleHome();
  if(!cam.ok)return;
+ if(id==='homepos'&&cam.home_busy)return;
  const r=await fetch('/admin/camera',{method:'POST',body:JSON.stringify({tile:id})});
  if(!r.ok)$('camnote').textContent='No se pudo cambiar: la cámara no responde.';
  setTimeout(loadCamera,600);
