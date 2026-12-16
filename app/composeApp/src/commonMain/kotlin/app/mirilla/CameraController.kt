@@ -138,9 +138,20 @@ class CameraController(private val control: CameraControl, private val scope: Co
         delay(300)
     }
 
-    private suspend fun toCorner() {
+    /** Texto del aviso que se enseña mientras se fija o se va a la posición base; vacío si no hay nada en marcha. */
+    var homeStatus by mutableStateOf("")
+        private set
+
+    private suspend fun toCorner(prefix: String) {
         halt()
-        run("7", SWEEP_MS)
+        start("7")
+        val seconds = (SWEEP_MS / 1000).toInt()
+        for (left in seconds downTo 1) {
+            homeStatus = "$prefix\nLa cámara va a la esquina de arriba a la izquierda: faltan $left s"
+            delay(1000)
+        }
+        halt()
+        delay(300)
         travelX = 0
         travelY = 0
     }
@@ -149,45 +160,55 @@ class CameraController(private val control: CameraControl, private val scope: Co
     fun goHome(message: (String) -> Unit) {
         val home = ConfigStore.home
         if (home == null) {
-            message("Aún no hay posición base: en modo completo usa «Fijar base»")
+            message("Aún no hay posición base: pulsa «Fijar base» (en Depuración)")
             return
         }
-        if (homeBusy) return
+        if (homeBusy || settingHome) return
         homeBusy = true
         scope.launch {
             try {
-                message("Yendo a la posición base… tarda unos ${SWEEP_MS / 1000 + 10} segundos")
-                toCorner()
+                toCorner("Yendo a la posición base")
+                homeStatus = "Yendo a la posición base…"
                 run(if (home.first >= 0) "2" else "6", kotlin.math.abs(home.first))
                 run(if (home.second >= 0) "0" else "4", kotlin.math.abs(home.second))
                 message("En la posición base")
+            } finally {
+                homeStatus = ""
+                homeBusy = false
+            }
+        }
+    }
+
+    /** Paso 1 de fijar la base: la cámara va a la esquina. Después el usuario la mueve y pulsa guardar. */
+    fun fixHome() {
+        if (homeBusy || settingHome) return
+        homeBusy = true
+        scope.launch {
+            try {
+                toCorner("Fijar la posición base")
+                settingHome = true
+                homeStatus = "Ya está en la esquina.\nMueve la cámara con las flechas hasta donde quieras la posición base y pulsa «Guardar base»."
+            } catch (e: Exception) {
+                homeStatus = ""
+                throw e
             } finally {
                 homeBusy = false
             }
         }
     }
 
-    /** Primer toque: va a la esquina. Segundo toque, con la cámara ya movida a su sitio: guarda la base. */
-    fun fixHome(message: (String) -> Unit) {
-        if (homeBusy) return
-        if (settingHome) {
-            accountMove()
-            if (moving != null) segment = TimeSource.Monotonic.markNow()
-            ConfigStore.home = travelX to travelY
-            settingHome = false
-            message("Posición base guardada")
-            return
-        }
-        homeBusy = true
-        scope.launch {
-            try {
-                message("Yendo a la esquina… unos ${SWEEP_MS / 1000} segundos. Después mueve la cámara a tu posición base")
-                toCorner()
-                settingHome = true
-                message("Mueve la cámara con las flechas a la posición base y pulsa «Guardar base»")
-            } finally {
-                homeBusy = false
-            }
-        }
+    /** Paso 2: guarda lo que se ha movido desde la esquina como posición base. */
+    fun saveHome() {
+        if (!settingHome) return
+        accountMove()
+        if (moving != null) segment = TimeSource.Monotonic.markNow()
+        ConfigStore.home = travelX to travelY
+        settingHome = false
+        homeStatus = ""
+    }
+
+    fun cancelHome() {
+        settingHome = false
+        homeStatus = ""
     }
 }

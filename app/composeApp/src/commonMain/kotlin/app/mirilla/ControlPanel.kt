@@ -42,6 +42,9 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,7 +85,7 @@ fun ControlPanel(
         modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (controller == null) {
             Text("Para mover la cámara y cambiar sus ajustes hacen falta el Device ID y la local key (Ajustes, en modo completo).", Modifier.padding(8.dp))
-        } else if (controller.connected == false || (videoBroken && !controller.privacy)) {
+        } else if (controller.connected == false) {
             Text(
                 CONNECTION_ERROR, Modifier.padding(vertical = 32.dp),
                 style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
@@ -91,6 +94,19 @@ fun ControlPanel(
             Text("Conectando…", Modifier.padding(vertical = 32.dp))
         } else {
             PtzPad(onMove = controller::move, onStop = controller::stop, onHome = { controller.goHome { help = it } })
+            if (controller.homeStatus.isNotEmpty()) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(controller.homeStatus, style = MaterialTheme.typography.bodyMedium)
+                        if (controller.settingHome) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = controller::saveHome) { Text("Guardar base") }
+                                TextButton(onClick = controller::cancelHome) { Text("Cancelar") }
+                            }
+                        }
+                    }
+                }
+            }
             TileGrid(tiles(controller, full) { help = it }, Modifier.fillMaxWidth())
             Text(
                 notice.ifEmpty { help }.ifEmpty { "Arrastra el vídeo para mover la cámara. Doble toque o clic: pantalla completa" },
@@ -128,10 +144,10 @@ private fun tiles(
     }
 
     if (full) {
-        val help = "Lleva la cámara a la esquina; muévela a tu posición base y pulsa otra vez para guardarla. El botón del centro de las flechas vuelve a ella"
-        add(Tile(Icons.Filled.Home, if (controller.settingHome) "Guardar base" else "Fijar base", controller.settingHome, help) {
+        val help = "Fija la posición a la que vuelve la casita del centro de las flechas: la cámara va a la esquina, tú la mueves a tu sitio y guardas"
+        add(Tile(Icons.Filled.Home, "Fijar base", controller.settingHome || controller.homeBusy, help) {
             showHelp(help)
-            controller.fixHome(showHelp)
+            controller.fixHome()
         })
     }
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
