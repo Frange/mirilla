@@ -66,6 +66,11 @@ object ConfigStore {
             ?.let { (x, y) -> (x.toLongOrNull() ?: return null) to (y.toLongOrNull() ?: return null) }
         set(value) = settings.putString("home", value?.let { "${it.first},${it.second}" } ?: "")
 
+    /** Si la cámara se movió desde la app, vuelve sola a la posición base tras 30 s sin tocarla. */
+    var autoHome: Boolean
+        get() = settings.getBoolean("autoHome", true)
+        set(value) = settings.putBoolean("autoHome", value)
+
     /** Modo completo (mover la cámara, activar cosas, ajustes); sin él, solo se ve la imagen. */
     var fullMode: Boolean
         get() = settings.getBoolean("fullMode", false)

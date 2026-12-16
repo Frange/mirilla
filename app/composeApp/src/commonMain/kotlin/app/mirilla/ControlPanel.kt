@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,13 @@ fun ControlPanel(
     modifier: Modifier,
 ) {
     var help by remember { mutableStateOf("") }
+    // «Fijar posición base» se pide desde Depuración (en Ajustes) y empieza al volver aquí
+    LaunchedEffect(HomeRequest.pending, controller?.connected) {
+        if (HomeRequest.pending && controller != null && controller.connected == true) {
+            HomeRequest.pending = false
+            controller.fixHome()
+        }
+    }
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (controller == null) {
@@ -99,6 +107,10 @@ fun ControlPanel(
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(controller.homeStatus, style = MaterialTheme.typography.bodyMedium)
                         if (controller.settingHome) {
+                            Text(
+                                "Has movido desde la esquina: ${seconds(controller.travelX, "derecha", "izquierda")}, ${seconds(controller.travelY, "arriba", "abajo")}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = controller::saveHome) { Text("Guardar base") }
                                 TextButton(onClick = controller::cancelHome) { Text("Cancelar") }
@@ -143,13 +155,6 @@ private fun tiles(
         })
     }
 
-    if (full) {
-        val help = "Fija la posición a la que vuelve la casita del centro de las flechas: la cámara va a la esquina, tú la mueves a tu sitio y guardas"
-        add(Tile(Icons.Filled.Home, "Fijar base", controller.settingHome || controller.homeBusy, help) {
-            showHelp(help)
-            controller.fixHome()
-        })
-    }
     toggle(Dp.PRIVACY, Icons.Filled.VisibilityOff, "Privacidad", "La cámara se gira y deja de grabar")
     cycle(Dp.NIGHT_VISION, Icons.Filled.Nightlight, "Noche", "Visión nocturna: automática, apagada o encendida", listOf("auto", "no", "sí"), activeFrom = 2)
     toggle(Dp.MOTION_DETECTION, Icons.Filled.DirectionsRun, "Detectar movimiento", "Avisa cuando algo se mueve")
@@ -258,4 +263,15 @@ private fun PtzPad(onMove: (String) -> Unit, onStop: () -> Unit, onHome: () -> U
         }
         arrow(Icons.Filled.KeyboardArrowDown, "Abajo", "4")
     }
+}
+
+/** "3,2 s a la derecha" a partir de milisegundos con signo. */
+private fun seconds(millis: Long, positive: String, negative: String): String {
+    val tenths = kotlin.math.abs(millis) / 100
+    return "${tenths / 10},${tenths % 10} s ${if (millis >= 0) positive else negative}"
+}
+
+/** Petición de fijar la posición base, hecha desde Depuración y atendida por el panel de la pantalla principal. */
+object HomeRequest {
+    var pending by mutableStateOf(false)
 }

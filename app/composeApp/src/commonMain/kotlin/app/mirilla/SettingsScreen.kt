@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -145,6 +146,18 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                 field(localKey, { localKey = it.trim() }, "Local key (16 caracteres)", secret = true,
                     error = localKey.isNotEmpty() && localKey.length != 16)
                 Button(enabled = host.isNotBlank() && portNumber != null, onClick = { onSave(current()) }) { Text("Guardar") }
+                HorizontalDivider()
+                Text("Posición base de la cámara", style = MaterialTheme.typography.titleMedium)
+                Text("La cámara irá a la esquina; la mueves a tu sitio y la guardas. Luego la casita del centro de las flechas vuelve a ella.", style = MaterialTheme.typography.bodySmall)
+                var auto by remember { mutableStateOf(ConfigStore.autoHome) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Switch(auto, { auto = it; ConfigStore.autoHome = it })
+                    Text("Volver sola a la posición base tras 30 s sin tocar la cámara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(enabled = onCancel != null && deviceId.isNotBlank(), onClick = {
+                    HomeRequest.pending = true
+                    onCancel?.invoke()
+                }) { Text("Fijar posición base") }
                 HorizontalDivider()
                 Text("Copiar entre dispositivos", style = MaterialTheme.typography.titleMedium)
                 field(passphrase, { passphrase = it }, "Frase de cifrado (mínimo 8 caracteres)", secret = true)

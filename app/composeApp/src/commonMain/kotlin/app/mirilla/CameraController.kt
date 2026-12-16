@@ -11,8 +11,9 @@ import kotlin.time.TimeSource
 
 private const val FAILURES_TO_LOSE = 3
 
-/** Tiempo de giro hasta el tope de la esquina de arriba a la izquierda (el recorrido completo de la cámara). */
-private const val SWEEP_MS = 30_000L
+/** Tiempo de giro hasta los topes: a la izquierda y luego arriba (el recorrido completo de la cámara). */
+private const val PAN_SWEEP_S = 25
+private const val TILT_SWEEP_S = 10
 
 /** Estado de la cámara compartido por el panel y por el vídeo (arrastrar para mover). */
 class CameraController(private val control: CameraControl, private val scope: CoroutineScope) {
@@ -88,8 +89,11 @@ class CameraController(private val control: CameraControl, private val scope: Co
 
     // --- posición base casera: se parte siempre de la esquina de arriba a la izquierda y se gira un tiempo fijo
     private var segment: TimeSource.Monotonic.ValueTimeMark? = null
-    private var travelX = 0L
-    private var travelY = 0L
+    /** Lo que se ha movido desde la esquina, en milisegundos: derecha (+) / izquierda (-) y arriba (+) / abajo (-). */
+    var travelX by mutableStateOf(0L)
+        private set
+    var travelY by mutableStateOf(0L)
+        private set
 
     /** Cierto mientras la cámara va sola a la esquina o a la posición base. */
     var homeBusy by mutableStateOf(false)
@@ -115,7 +119,11 @@ class CameraController(private val control: CameraControl, private val scope: Co
         if (!homeBusy) halt()
     }
 
+    private var returnJob: kotlinx.coroutines.Job? = null
+    private var movedFromHome = false
+
     private fun start(direction: String) {
+        returnJob?.cancel()
         if (direction == moving) return
         accountMove()
         moving = direction
@@ -128,6 +136,20 @@ class CameraController(private val control: CameraControl, private val scope: Co
         accountMove()
         moving = null
         write(Dp.PTZ_STOP, true)
+        if (!homeBusy && !settingHome) {
+            movedFromHome = true
+            scheduleReturn()
+        }
+    }
+
+    /** Si la cámara se ha movido desde la app y pasan 30 s sin tocarla, vuelve a la posición base. */
+    private fun scheduleReturn() {
+        returnJob?.cancel()
+        if (!ConfigStore.autoHome || ConfigStore.home == null) return
+        returnJob = scope.launch {
+            delay(30_000)
+            if (moving == null && !homeBusy && !settingHome && movedFromHome) goHome { }
+        }
     }
 
     private suspend fun run(direction: String, millis: Long) {
@@ -144,14 +166,16 @@ class CameraController(private val control: CameraControl, private val scope: Co
 
     private suspend fun toCorner(prefix: String) {
         halt()
-        start("7")
-        val seconds = (SWEEP_MS / 1000).toInt()
-        for (left in seconds downTo 1) {
-            homeStatus = "$prefix\nLa cámara va a la esquina de arriba a la izquierda: faltan $left s"
-            delay(1000)
+        // Solo direcciones simples (las de las flechas): primero a la izquierda y luego arriba
+        for ((direction, seconds, where) in listOf(Triple("6", PAN_SWEEP_S, "a la izquierda"), Triple("0", TILT_SWEEP_S, "arriba"))) {
+            start(direction)
+            for (left in seconds downTo 1) {
+                homeStatus = "$prefix\nLa cámara va hasta el tope $where: faltan $left s"
+                delay(1000)
+            }
+            halt()
+            delay(300)
         }
-        halt()
-        delay(300)
         travelX = 0
         travelY = 0
     }
@@ -172,6 +196,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
                 run(if (home.first >= 0) "2" else "6", kotlin.math.abs(home.first))
                 run(if (home.second >= 0) "0" else "4", kotlin.math.abs(home.second))
                 message("En la posición base")
+                movedFromHome = false
             } finally {
                 homeStatus = ""
                 homeBusy = false
@@ -203,6 +228,7 @@ class CameraController(private val control: CameraControl, private val scope: Co
         accountMove()
         if (moving != null) segment = TimeSource.Monotonic.markNow()
         ConfigStore.home = travelX to travelY
+        movedFromHome = false
         settingHome = false
         homeStatus = ""
     }
