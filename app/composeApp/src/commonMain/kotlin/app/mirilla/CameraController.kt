@@ -12,8 +12,9 @@ import kotlin.time.TimeSource
 private const val FAILURES_TO_LOSE = 3
 
 /** Tiempo de giro hasta los topes: a la izquierda y luego arriba (el recorrido completo de la cámara). */
-private const val PAN_SWEEP_S = 13
-private const val TILT_SWEEP_S = 5
+// Segundos que se gira a la izquierda y hacia arriba para llegar a la esquina: los fija el servidor (admin / modo debug)
+private val PAN_SWEEP_S: Int get() = ConfigStore.cornerPan
+private val TILT_SWEEP_S: Int get() = ConfigStore.cornerTilt
 
 /** La cámara se mueve algo más que el tiempo que se mantiene la orden (retraso al arrancar y parar). */
 private const val BIAS_MS = 150L

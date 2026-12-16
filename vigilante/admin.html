@@ -48,7 +48,7 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','home_right_ms','home_down_ms'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms'];
 let homeMode=0,rev='';
 const FIELDS=[
  ['name','Nombre de este servidor','text',null],
@@ -59,6 +59,8 @@ const FIELDS=[
  ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
  ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
  ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
+ ['corner_pan_s','Esquina: segundos hacia la izquierda','number',null],
+ ['corner_tilt_s','Esquina: segundos hacia arriba','number',null],
  ['home_right_ms','Posición base: derecha desde la esquina (ms)','number',null],
  ['home_down_ms','Posición base: abajo desde la esquina (ms)','number',null],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']]],

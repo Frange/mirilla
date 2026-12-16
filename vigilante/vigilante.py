@@ -32,7 +32,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -45,6 +45,8 @@ EDITABLE = {
     "snapshot_stream": ("choice", ("stream0", "stream1"), None),
     "clip_stream": ("choice", ("stream0", "stream1"), None),
     "home_mode": ("int", 0, 1),
+    "corner_pan_s": ("int", 1, 60),
+    "corner_tilt_s": ("int", 1, 30),
     "home_right_ms": ("int", 0, 30000),
     "home_down_ms": ("int", 0, 30000),
     "immich_photos": ("int", 0, 1),
@@ -59,7 +61,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "home_right_ms", "home_down_ms", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -127,6 +129,8 @@ def load_config(path):
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
+    cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
+    cfg.setdefault("corner_tilt_s", 5)
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
     cfg.setdefault("home_down_ms", 6500)    # ...and downwards; the app reads these
     cfg.setdefault("immich_photos", 1)
@@ -767,7 +771,7 @@ def make_handler(app):
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())

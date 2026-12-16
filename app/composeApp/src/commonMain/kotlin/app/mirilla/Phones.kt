@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>>?>> = listOf(
     Triple("quiet_seconds", "Seg. entre avisos", null),
     Triple("photo_delay_seconds", "Seg. antes de foto", null),
+    Triple("corner_pan_s", "Esquina: izq. s", null),
+    Triple("corner_tilt_s", "Esquina: arriba s", null),
     Triple("home_right_ms", "Base: derecha ms", null),
     Triple("home_down_ms", "Base: abajo ms", null),
     Triple("snapshot_stream", "Foto", listOf("stream0" to "HD", "stream1" to "SD")),

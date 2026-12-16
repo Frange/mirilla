@@ -104,6 +104,14 @@ object ConfigStore {
         get() = settings.getString("foundServers", "")
         set(value) = settings.putString("foundServers", value)
 
+    /** Segundos de giro hasta la esquina (izquierda, arriba); los fija el servidor. */
+    var cornerPan: Int
+        get() = settings.getInt("cornerPan", 13)
+        set(value) = settings.putInt("cornerPan", value)
+    var cornerTilt: Int
+        get() = settings.getInt("cornerTilt", 5)
+        set(value) = settings.putInt("cornerTilt", value)
+
     /** Acceso remoto (túnel WireGuard solo de la app): clave privada de este móvil y lo que contestó el servidor. */
     var wgPrivate: String
         get() = settings.getString("wgPrivate", "")
