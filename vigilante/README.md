@@ -15,3 +15,11 @@ and run `instalar.ps1` (Windows) or `bash instalar.sh user@ip config.json servic
 The phones register themselves from the Android app (Settings → alert servers).
 
 Needs `ffmpeg` to take the photo. The server only answers to private (LAN) addresses.
+
+## Updating from your computer
+
+`bash tools/actualizar.sh` pushes the latest `vigilante.py` and `admin.html` to both servers over SSH and restarts them
+(configs and keys are left alone). Addresses and users go in `tools/probar_aviso.local` (git-ignored):
+`MIRILLA_PC`, `MIRILLA_RP`, `MIRILLA_PC_USER`, `MIRILLA_RP_USER`, `MIRILLA_PC_DIR`.
+For the Windows PC, enable OpenSSH Server once (admin PowerShell):
+`Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0; Start-Service sshd; Set-Service sshd -StartupType Automatic`
