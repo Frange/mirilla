@@ -2,35 +2,45 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mirilla · servidor de avisos</title>
 <style>
- body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:16px;max-width:760px;margin-inline:auto}
- h1{font-size:1.3rem;margin:0 0 4px} h2{font-size:1rem;margin:22px 0 8px;color:#9ec1ff}
- .card{background:#1e2127;border-radius:12px;padding:14px;margin-bottom:12px}
- label{display:block;margin:10px 0 3px;font-size:.9rem} small{color:#9aa0a8}
- input,select{width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #3a3f47;background:#14161a;color:inherit;font-size:1rem}
- button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:1rem;margin:10px 8px 0 0;cursor:pointer}
- button.s{background:#3a3f47} .ok{color:#6fd08c} .bad{color:#ff8b8b}
- .row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid #2b2f36}
- .ev a{color:#9ec1ff}
- img{width:96px;border-radius:6px;display:block}
+ *{box-sizing:border-box}
+ body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:12px;height:100vh;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+ header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap} h1{font-size:1.2rem;margin:0}
+ main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.5fr 1.2fr;gap:12px}
+ section{background:#1e2127;border-radius:12px;padding:12px;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+ h2{font-size:.85rem;margin:0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
+ small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:block;font-size:.8rem}
+ input,select{width:100%;padding:6px 8px;border-radius:8px;border:1px solid #3a3f47;background:#14161a;color:inherit;font-size:.95rem;margin-top:2px}
+ button{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:.95rem;cursor:pointer}
+ button.s{background:#3a3f47} button.home{padding:18px 10px;font-size:1.05rem;background:#3a3f47} button.home.on{background:#3b82f6}
+ .ok{color:#6fd08c} .bad{color:#ff8b8b}
+ #form{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+ .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
+ #events{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:hidden}
+ .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:2px}
+ .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
+ @media (max-width:900px){body{height:auto;overflow:auto}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
 </style></head><body>
-<h1>Mirilla · <span id="name">…</span></h1>
-<div id="status"><small>Cargando…</small></div>
-
-<h2>Modo casa</h2>
-<div class="card"><small>Con el modo casa activado el servidor no hace fotos ni vídeos, no sube nada a Immich y no manda avisos. Con él desactivado, funciona todo según las opciones de abajo. Se copia al otro servidor y es el mismo botón «Modo casa» de la app.</small><br><button id="home" onclick="toggleHome()"></button></div>
-
-<h2>Parámetros</h2>
-<div class="card" id="form"></div>
-<button onclick="save()">Guardar</button> <span id="msg"></span>
-
-<h2>Acciones</h2>
-<div class="card"><button class="s" onclick="testAlert()">Enviar aviso de prueba</button><br><small id="actmsg"></small></div>
-
-<h2>Móviles · «Modo casa» = no recibe avisos</h2>
-<div class="card" id="phones"></div>
-
-<h2>Últimos avisos</h2>
-<div class="card" id="events"></div>
+<header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
+<main>
+ <section>
+  <h2>Modo casa</h2>
+  <small>Activado: no hace fotos ni vídeos, no sube a Immich y no manda avisos. Es el mismo botón de la app y se copia al otro servidor.</small>
+  <button id="home" class="home" onclick="toggleHome()"></button>
+  <h2>Acciones</h2>
+  <button class="s" onclick="testAlert()">Enviar aviso de prueba</button><small id="actmsg"></small>
+ </section>
+ <section>
+  <h2>Parámetros <small>★ se copia al otro servidor</small></h2>
+  <div id="form"></div>
+  <div><button onclick="save()">Guardar</button> <span id="msg"></span></div>
+ </section>
+ <section>
+  <h2>Móviles</h2>
+  <div id="phones"></div>
+  <h2>Últimos avisos</h2>
+  <div id="events"></div>
+ </section>
+</main>
 
 <script>
 const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_upload'];
@@ -52,17 +62,17 @@ async function load(){
  const d=await (await fetch('/admin/data')).json();
  $('name').textContent=d.status.name;
  $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos · versión ${esc(d.status.version||'?')}</small>`;
- homeMode=+d.settings.home_mode||0; $('home').textContent=homeMode?'Modo casa: SÍ (sin avisos) · pulsa para desactivarlo':'Modo casa: no (se mandan avisos) · pulsa para activarlo';
+ homeMode=+d.settings.home_mode||0; $('home').textContent=homeMode?'Modo casa: SÍ · pulsa para desactivar':'Modo casa: no · pulsa para activar'; $('home').className='home'+(homeMode?' on':'');
  if(!$('form').children.length){
-  $('form').innerHTML='<small>★ = se copia solo al otro servidor; lo demás es de cada máquina.</small>'+FIELDS.map(([k,t0,type,extra])=>{
+  $('form').innerHTML=FIELDS.map(([k,t0,type,extra])=>{
    const t=t0+(SHARED.includes(k)?' ★':'');
-   const hint=(type==='number'&&extra)?`<small>${extra}</small>`:'';
+   const hint='';
    if(type==='select')return `<label>${t}<select id="f_${k}">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
    return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
- $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><input type="checkbox" style="width:auto" ${p.enabled?'':'checked'} onchange="phone('${p.id}',!this.checked)"> Modo casa · ${esc(p.name)}<br><small>Visto: ${esc(p.seen||'—')}</small></span><button class="s" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
- $('events').innerHTML=d.events.length?d.events.slice().reverse().map(e=>`<div class="row ev"><span>${esc(e.title)}<br><small>${esc(e.time)} · ${esc(e.origin||'')}</small></span>${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<small>sin foto</small>'}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
+ $('phones').innerHTML=d.phones.length?d.phones.map(p=>`<div class="row"><span><input type="checkbox" style="width:auto" ${p.enabled?'':'checked'} onchange="phone('${p.id}',!this.checked)"> Modo casa · ${esc(p.name)}</span><button class="s" style="padding:4px 10px" onclick="forget('${p.id}')">Olvidar</button></div>`).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+ $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,4).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){
  const body={};FIELDS.forEach(([k,,type])=>{const v=$('f_'+k).value;body[k]=type==='number'?Number(v):v});
