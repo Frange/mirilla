@@ -14,7 +14,7 @@
  button{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:.95rem;cursor:pointer}
  button.s{background:#3a3f47} button.home{padding:22px 10px;font-size:1.05rem;background:#3a3f47} button.home.on{background:#3b82f6}
  .ok{color:#6fd08c} .bad{color:#ff8b8b}
- #form{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;align-items:end}
+ #form{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.4vh,14px) 14px;align-items:end}#form label{font-size:clamp(.66rem,1.45vh,.8rem);gap:4px}#form input,#form select{height:clamp(28px,4.2vh,38px);padding-top:2px;padding-bottom:2px}
  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
  #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
@@ -73,9 +73,9 @@ const FIELDS=[
  ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
  ['corner_pan_s','Esquina: segundos hacia la izquierda','number',null],
  ['corner_tilt_s','Esquina: segundos hacia arriba','number',null],
- ['home_right_ms','Posición base: derecha desde la esquina (ms)','number',null],
- ['home_down_ms','Posición base: abajo desde la esquina (ms)','number',null],
- ['remote_view_minutes','Vídeo en la app sin wifi: minutos hasta pedir confirmación (0 = sin límite)','number',null],
+ ['home_right_ms','Base: derecha desde la esquina (ms)','number',null],
+ ['home_down_ms','Base: abajo desde la esquina (ms)','number',null],
+ ['remote_view_minutes','Vídeo sin wifi: minutos máx. (0 = sin límite)','number',null],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']]],
  ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']]],
 ];
