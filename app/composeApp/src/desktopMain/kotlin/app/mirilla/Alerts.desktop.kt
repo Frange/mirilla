@@ -90,7 +90,7 @@ internal object ServerLink {
             fun s(k: String) = it[k]?.jsonPrimitive?.contentOrNull.orEmpty()
             fun b(k: String) = it[k]?.jsonPrimitive?.booleanOrNull ?: false
             Phone(s("id"), s("name").ifBlank { "Móvil" }, it["enabled"]?.jsonPrimitive?.booleanOrNull ?: true, s("seen"),
-                alias = s("alias"), blocked = b("blocked"), home = b("home"), how = s("how"), last = s("when"), ip = s("ip"), now = b("now"), debug = b("debug"), kind = s("kind"))
+                alias = s("alias"), blocked = b("blocked"), home = b("home"), how = s("how"), last = s("when"), ip = s("ip"), now = b("now"), debug = b("debug"), kind = s("kind"), checked = it["checked"]?.jsonPrimitive?.intOrNull ?: -1)
         }
     }
 
@@ -178,6 +178,7 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         ptzDo = { tile, dir, ms -> ServerLink.anyPost("/admin/camera", """{"tile":"$tile","dir":"$dir","ms":$ms}""") },
         testLeft = { ServerLink.health()?.get("test_left")?.jsonPrimitive?.intOrNull ?: 0 },
         setTest = { on -> ServerLink.anyPost("/admin/settings", """{"test_mode":${if (on) 1 else 0}}""") },
+        scan = { ServerLink.servers().firstOrNull { ServerLink.post("$it/admin/scan") }; Unit },
         setAlias = { id, alias -> ServerLink.anyPost("/phones", buildJsonObject { put("id", id); put("alias", alias) }.toString()) },
         setBlocked = { id, b -> ServerLink.anyPost("/phones", """{"id":"$id","blocked":$b}""") },
     )

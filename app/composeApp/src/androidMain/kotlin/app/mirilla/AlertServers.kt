@@ -89,7 +89,7 @@ internal object AlertServers {
             Phone(
                 it.getString("id"), it.optString("name", "Móvil"), it.optBoolean("enabled", true), it.optString("seen"),
                 alias = it.optString("alias"), blocked = it.optBoolean("blocked"), home = it.optBoolean("home"), how = it.optString("how"),
-                last = it.optString("when"), ip = it.optString("ip"), now = it.optBoolean("now"), debug = it.optBoolean("debug"), kind = it.optString("kind"),
+                last = it.optString("when"), ip = it.optString("ip"), now = it.optBoolean("now"), debug = it.optBoolean("debug"), kind = it.optString("kind"), checked = it.optInt("checked", -1),
             )
         }
     }
@@ -192,6 +192,12 @@ internal object AlertServers {
     }
 
     suspend fun setHomeMode(on: Boolean): Boolean = setting("home_mode", on)
+
+    /** Comprobar ya qué móviles hay en casa (un servidor se lo pasa al otro). */
+    suspend fun scan() = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).firstOrNull { post("$it/admin/scan") }
+        Unit
+    }
 
     suspend fun setAlias(id: String, alias: String) = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).forEach { post("$it/phones", JSONObject().put("id", id).put("alias", alias).toString()) }

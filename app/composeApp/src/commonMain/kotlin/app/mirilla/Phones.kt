@@ -37,6 +37,25 @@ fun PhoneList(alerts: Alerts) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Móviles", style = MaterialTheme.typography.titleMedium)
+        // Cuánto hace que el servidor comprobó qué móviles hay en casa, y un botón para comprobarlo ya
+        var base by remember { mutableStateOf(-1) }
+        var mark by remember { mutableStateOf(kotlin.time.TimeSource.Monotonic.markNow()) }
+        var tick by remember { mutableStateOf(0) }
+        var scanning by remember { mutableStateOf(false) }
+        LaunchedEffect(phones) {
+            base = phones?.firstOrNull()?.checked ?: -1
+            mark = kotlin.time.TimeSource.Monotonic.markNow()
+        }
+        LaunchedEffect(Unit) { while (true) { tick++; delay(1_000) } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Comprobado hace ${if (base < 0) "…" else "${base + mark.elapsedNow().inWholeSeconds + 0 * tick} s"} · cada 10 s",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(enabled = !scanning, onClick = { scope.launch { scanning = true; runCatching { alerts.scan() }; load(); scanning = false } }) {
+                Text(if (scanning) "Comprobando…" else "Actualizar ahora")
+            }
+        }
         when (val list = phones) {
             null -> Text("Buscando los servidores de casa…", style = MaterialTheme.typography.bodySmall)
             else -> if (list.isEmpty()) Text("No hay ninguno: abre la app en el wifi de casa con los servidores encendidos.", style = MaterialTheme.typography.bodySmall)

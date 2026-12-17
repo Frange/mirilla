@@ -22,6 +22,8 @@ class Phone(
     val alias: String = "", val blocked: Boolean = false, val home: Boolean = false,
     /** Cómo se conectó la última vez ("Wifi de casa", "Túnel · PC"…) y cuándo ("hoy 13:20"). */
     val how: String = "", val last: String = "", val ip: String = "", val now: Boolean = false, val debug: Boolean = false, val kind: String = "",
+    /** Segundos desde la última comprobación de presencia en el servidor (-1 si no se sabe). */
+    val checked: Int = -1,
 )
 
 class Alerts(
@@ -47,6 +49,8 @@ class Alerts(
     /** Modo prueba: segundos que le quedan (0 = apagado; null si no responde ningún servidor) y activarlo (30 min) o apagarlo. */
     val testLeft: suspend () -> Int? = { null },
     val setTest: suspend (Boolean) -> Boolean = { false },
+    /** Pide a los servidores que comprueben ya qué móviles hay en casa. */
+    val scan: suspend () -> Unit = {},
     val setAlias: suspend (String, String) -> Unit = { _, _ -> },
     val setBlocked: suspend (String, Boolean) -> Unit = { _, _ -> },
 )

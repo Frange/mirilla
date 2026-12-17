@@ -36,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.24.2"
+VERSION = "1.25.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -492,6 +492,7 @@ class Vigilante:
         self.last_home = {}   # phone id -> last time it showed a sign of life at home (app call or ping)
         self.phone_macs = {}  # phone id -> hardware address (so a phone is found again even if the router gives it another IP)
         self._sweep_at = 0
+        self.scan_done = 0    # when the last presence check finished
         self.conn = {}        # phone id -> {"t": last time it talked to a server, "how": "Wifi de casa" | "Túnel · server"}
         self.pstate = {}      # phone id -> "home" | "tunnel" | "away" (to notice changes)
         self._presence_saved = 0
@@ -803,7 +804,7 @@ class Vigilante:
             t = float(c.get("t", 0))
             when = "" if not t else (datetime.datetime.fromtimestamp(t).strftime("hoy %H:%M") if datetime.date.fromtimestamp(t) == datetime.date.today() else datetime.datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
             silent = int(now - self.last_home.get(i, 0)) if home else 0
-            rows.append(dict(p, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 40)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
+            rows.append(dict(p, checked=int(now - self.scan_done) if self.scan_done else -1, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 40)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
                              now=bool((seen and now - seen[1] < 120) or (home and now - self.last_home.get(i, 0) < 90))))
         return rows
 
@@ -851,6 +852,7 @@ class Vigilante:
                         self.last_home[i] = time.time()
                         self.note_conn(i, "Wifi de casa")
                     break
+        self.scan_done = time.time()
 
     def presence_once(self, first=False):
         """Home mode (no alerts) while any phone is at home; alerts on when nobody is. Test mode forces alerts on."""
@@ -1361,6 +1363,17 @@ def make_handler(app):
                 except Exception as e:
                     log.warning("Camera switch failed: %s", e)
                     return self.reply(502, json.dumps({"error": "La cámara no responde"}).encode())
+                return self.reply(200, b"{}")
+            if self.path.startswith("/admin/scan"):
+                # "Update now": check the phones right away here and, unless asked locally, on the other server too
+                if "local=1" not in self.path:
+                    for peer in app.cfg.get("peers", []):
+                        threading.Thread(target=lambda u=peer: requests.post(u.rstrip("/") + "/admin/scan?local=1", timeout=15), daemon=True).start()
+                try:
+                    app.scan_once()
+                    app.presence_once()
+                except Exception as e:
+                    log.warning("Manual presence check failed: %s", e)
                 return self.reply(200, b"{}")
             if self.path == "/admin/settings":
                 body = self.json_body()

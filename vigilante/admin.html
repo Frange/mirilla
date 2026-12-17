@@ -18,6 +18,7 @@
  #form{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.4vh,14px) 14px;align-items:end}#form label{font-size:clamp(.66rem,1.45vh,.8rem);gap:4px}#form input,#form select{height:clamp(28px,4.2vh,38px);padding-top:2px;padding-bottom:2px}
  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
  #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}
+ #scanbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #2b2f36}#scanbar button{padding:5px 12px;font-size:.8rem}
  .ph{padding:10px 0;border-bottom:1px solid #2b2f36;display:flex;flex-direction:column;gap:5px}.ph .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.ph b{cursor:pointer;font-size:.95rem}.ph.blk{opacity:.7}
  .ph .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ph .acts label{flex-direction:row;align-items:center;gap:6px;font-size:.8rem}.ph .acts input{width:16px;height:16px;margin:0}.ph .acts button{padding:4px 10px;font-size:.78rem}
  .chip{font-size:.74rem;padding:3px 9px;border-radius:999px;background:#2c2c2e;white-space:nowrap}.chip.ok{background:#1f5a38;color:#9be3b6}.chip.tun{background:#3a3260;color:#c9bfff}.chip.bad{background:#5a2222;color:#ffb0b0}
@@ -82,6 +83,7 @@
  </section>
  <section>
   <h2>Móviles <small>pulsa el nombre para poner un alias</small></h2>
+  <div id="scanbar"><small>Comprobado hace <b id="chk">…</b> · se comprueba cada 10 s</small><button class="s" id="scanbtn" onclick="scanNow()">Actualizar ahora</button></div>
   <div id="phones"></div>
   <h2>Últimos avisos</h2>
   <div id="events"></div>
@@ -90,7 +92,7 @@
 
 <script>
 const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home','away_seconds','photo_burst'];
-let homeMode=0,rev='',adminMin=5,loadDelay=5,testLeft=0,atHome=[];
+let checkedAt=0,homeMode=0,rev='',adminMin=5,loadDelay=5,testLeft=0,atHome=[];
 const FIELDS=[
  ['name','Nombre de este servidor','text',null,'Servidor'],
  ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto','Avisos'],
@@ -131,6 +133,7 @@ async function load(){
   showTab(localStorage.getItem('tab')||GROUPS[0]);
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
+ checkedAt=d.phones.length&&d.phones[0].checked>=0?Date.now()-d.phones[0].checked*1000:0;
  $('phones').innerHTML=d.phones.length?d.phones.map(p=>{
   // Tunnel data of every server (the same phone can be seen by both)
   let tun=null;
@@ -240,6 +243,8 @@ $('live').addEventListener('ended',()=>stopLive(adminMin>0?`Vídeo parado a los 
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing){stopLive();window._resume=true}}else if(window._resume){window._resume=false;playLive()}});
 window.addEventListener('pagehide',()=>{if(playing)stopLive()});
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
+async function scanNow(){const b=$('scanbtn');b.disabled=true;b.textContent='Comprobando…';try{await fetch('/admin/scan',{method:'POST',body:'{}'})}catch(e){}b.disabled=false;b.textContent='Actualizar ahora';await load()}
+setInterval(()=>{const c=$('chk');if(c)c.textContent=checkedAt?Math.max(0,Math.round((Date.now()-checkedAt)/1000))+' s':'—'},1000);
 async function alias(id,cur){const v=prompt('Alias de este móvil (vacío = quitar):',cur);if(v===null)return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,alias:v})});load()}
 async function block(id,b){if(b&&!confirm('¿Bloquear este móvil? Dejará de recibir avisos, perderá el túnel y no podrá volver a pedirlo.'))return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,blocked:b})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
