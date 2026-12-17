@@ -146,7 +146,23 @@ fun SettingsScreen(initial: CameraConfig, onCancel: (() -> Unit)?, onSave: (Came
                 TextButton(onClick = { if (ConfigStore.fullMode) page = 1 else asking = true }) { Text("Depuración") }
             } else {
                 Text("Depuración", style = MaterialTheme.typography.headlineSmall)
-                Text("Avanzado: posición base de la cámara y móviles que reciben avisos.", style = MaterialTheme.typography.bodySmall)
+                Text("Avanzado: modo prueba, posición base de la cámara y móviles que reciben avisos.", style = MaterialTheme.typography.bodySmall)
+                if (alerts != null) {
+                    Text("Modo prueba", style = MaterialTheme.typography.titleMedium)
+                    Text("Con alguien en casa los avisos están apagados. El modo prueba los enciende 30 minutos para probar la detección; luego vuelve a depender de si hay móviles en casa.", style = MaterialTheme.typography.bodySmall)
+                    val testScope = rememberCoroutineScope()
+                    var left by remember { mutableStateOf<Int?>(null) }
+                    LaunchedEffect(Unit) { while (true) { left = alerts.testLeft(); kotlinx.coroutines.delay(5_000) } }
+                    val on = (left ?: 0) > 0
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Switch(on, { want -> testScope.launch { if (alerts.setTest(want)) left = if (want) 1800 else 0 } }, enabled = left != null)
+                        Text(
+                            when { left == null -> "El servidor no contesta"; on -> "Activado: quedan ${(left!! + 59) / 60} min"; else -> "Desactivado" },
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    HorizontalDivider()
+                }
                 Text("Posición base de la cámara", style = MaterialTheme.typography.titleMedium)
                 Text("La posición base la fija el servidor (página admin: segundos a la derecha y hacia abajo desde la esquina). El botón «Posición base» de la pantalla principal lleva la cámara allí.", style = MaterialTheme.typography.bodySmall)
                 var auto by remember { mutableStateOf(ConfigStore.autoHome) }

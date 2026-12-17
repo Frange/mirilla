@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import secrets
 import shutil
 import subprocess
@@ -33,7 +34,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.20.0"
+VERSION = "1.21.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -54,6 +55,8 @@ EDITABLE = {
     "admin_view_minutes": ("int", 0, 120),
     "loading_delay_seconds": ("int", 0, 60),
     "auto_home": ("int", 0, 1),
+    "away_minutes": ("int", 1, 240),
+    "test_until": ("int", 0, 4102444800),
     "photo_burst": ("int", 1, 6),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
@@ -64,10 +67,11 @@ KEEP_EVENTS = 6  # the admin page shows (and the server remembers) the last aler
 
 # Switches the admin page may flip on the camera: tile -> (data point, kind). Nothing else can be written.
 CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivity": (106, "cycle3"), "sound": (139, "bool"),
-                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner")}
+                "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner"),
+                "night": (108, "cycle3"), "motion": (134, "bool"), "people": (170, "bool"), "record": (150, "bool"), "indicator": (101, "bool"), "wdr": (107, "bool")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "photo_burst", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_minutes", "test_until", "photo_burst", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -136,7 +140,9 @@ def load_config(path):
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
     cfg.setdefault("photo_burst", 3)  # photos taken one second apart; only the sharpest is kept, sent and uploaded (1 = just one)
-    cfg.setdefault("auto_home", 1)  # a phone on the home Wi-Fi switches Home mode ON (never OFF: that stays manual)
+    cfg.setdefault("auto_home", 1)  # alerts follow presence: any phone at home -> Home mode ON, nobody at home -> OFF
+    cfg.setdefault("away_minutes", 10)  # minutes without any sign of a phone before it counts as away
+    cfg.setdefault("test_until", 0)  # test mode (alerts forced ON) until this epoch second
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
     cfg.setdefault("corner_tilt_s", 5)
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
@@ -426,7 +432,13 @@ class Vigilante:
         self.fcm = Fcm(cfg["fcm"]["service_account"])
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
         self.origins = {}
-        self.lan_seen = {}  # phone id -> last time it was seen on the home Wi-Fi
+        self.phone_ips = {}   # phone id -> last LAN address it was seen at (kept in data/presence.json)
+        self.last_home = {}   # phone id -> last time it showed a sign of life at home (app call or ping)
+        self.presence_file = HERE / "data" / "presence.json"
+        try:
+            self.phone_ips = json.loads(self.presence_file.read_text(encoding="utf-8"))
+        except Exception:
+            pass
         self.home_busy = 0
         self.ptz_pos = None   # [right ms, down ms] from the corner, while known
         self.live_lock = threading.Lock()  # one live view at a time (the camera allows few RTSP sessions)
@@ -627,6 +639,74 @@ class Vigilante:
                         pass
             time.sleep(5)
 
+    # ---- presence: alerts follow who is at home ------------------------------------------------
+    def remember_ip(self, who, ip):
+        if self.phone_ips.get(who) != ip:
+            self.phone_ips[who] = ip
+            try:
+                self.presence_file.parent.mkdir(parents=True, exist_ok=True)
+                self.presence_file.write_text(json.dumps(self.phone_ips), encoding="utf-8")
+            except Exception as e:
+                log.warning("Could not save the phone addresses: %s", e)
+
+    @staticmethod
+    def ping(ip):
+        """True if the address answers a ping (two tries: a sleeping phone may miss the first one)."""
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        windows = os.name == "nt"
+        cmd = ["ping", "-n", "1", "-w", "1500", ip] if windows else ["ping", "-c", "1", "-W", "2", ip]
+        for _ in range(2):
+            try:
+                done = subprocess.run(cmd, capture_output=True, timeout=6, creationflags=0x08000000 if windows else 0)
+                if done.returncode == 0 and (not windows or b"ttl=" in done.stdout.lower()):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def test_left(self):
+        return max(0, int(float(self.cfg.get("test_until", 0)) - time.time()))
+
+    def presence_once(self, first=False):
+        """Home mode (no alerts) while any phone is at home; alerts on when nobody is. Test mode forces alerts on."""
+        if not self.cfg.get("auto_home") or not self.active.is_set():
+            return
+        now = time.time()
+        enabled = {p["id"] for p in self.tokens.listing() if p["enabled"]}
+        known = {i: ip for i, ip in self.phone_ips.items() if i in enabled}
+        if first and self.cfg.get("home_mode"):
+            for i in known:
+                self.last_home.setdefault(i, now)  # after a restart, trust the current state for a while
+        for i, ip in known.items():
+            seen = self.origins.get(i)
+            if (seen and seen[0] == ip and now - seen[1] < 90) or self.ping(ip):
+                self.last_home[i] = now
+        away = float(self.cfg.get("away_minutes", 10)) * 60
+        present = [i for i in known if now - self.last_home.get(i, 0) < away]
+        test = self.test_left() > 0
+        if not known and not test:
+            return  # nothing to decide with
+        want = 0 if test else int(bool(present))
+        if want != int(self.cfg.get("home_mode", 0)):
+            self.cfg["home_mode"] = want
+            self.cfg["_updated"] = time.time()
+            save_options(self.cfg)
+            threading.Thread(target=self.sync_once, daemon=True).start()
+            log.info("Home mode %s automatically (%s)", "ON" if want else "OFF", "test mode" if test else f"{len(present)} phone(s) at home")
+
+    def presence_loop(self):
+        first = True
+        while True:
+            try:
+                self.presence_once(first)
+            except Exception as e:
+                log.warning("Presence check failed: %s", e)
+            first = False
+            time.sleep(30)
+
     # ---- where each phone connects from (home Wi-Fi or one of the tunnels) ----------------------
     def net_view(self):
         """What this server sees: the phones that asked it something lately and its own tunnel devices."""
@@ -787,7 +867,7 @@ class Vigilante:
 
     # ---- keeping both servers the same -----------------------------------------------------------
     def sync_payload(self):
-        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export()}
+        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips}
 
     def merge_from_peer(self, body):
         """Adopts the newer of the two versions of the shared settings, and the newest data of each phone."""
@@ -799,6 +879,9 @@ class Vigilante:
                     self.cfg["_updated"] = float(body["updated"])
                     save_options(self.cfg)
                     log.info("Shared settings updated from the other server: %s", ", ".join(sorted(clean)))
+            for who, ip in (body.get("ips") or {}).items():
+                if who not in self.phone_ips and len(str(who)) <= 20:
+                    self.remember_ip(who, str(ip))
             if self.tokens.merge(body.get("phones", [])):
                 log.info("Phone list updated from the other server")
         except Exception as e:
@@ -941,16 +1024,11 @@ def make_handler(app):
                 who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
-                    # Any phone on the home Wi-Fi keeps "Are you home?" ON (switching it off again is only possible with the option disabled)
-                    arrived = bool(app.net_view()["origins"].get(who, {}).get("lan"))
-                    if arrived and app.cfg.get("auto_home") and not app.cfg.get("home_mode"):
-                        app.cfg["home_mode"] = 1
-                        app.cfg["_updated"] = time.time()
-                        save_options(app.cfg)
-                        threading.Thread(target=app.sync_once, daemon=True).start()
-                        log.info("Home mode switched on automatically: a phone is on the home Wi-Fi")
+                    if app.net_view()["origins"].get(who, {}).get("lan"):
+                        app.remember_ip(who, self.client_address[0])
+                        app.last_home[who] = time.time()
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "test_left": app.test_left(), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())
@@ -979,7 +1057,9 @@ def make_handler(app):
             if self.path == "/admin/data":
                 settings = {k: app.cfg.get(k, "") for k in EDITABLE}
                 status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
-                          "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint()}
+                          "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint(),
+                          "test_left": app.test_left(), "home_mode": int(app.cfg.get("home_mode", 0)),
+                          "at_home": [p["name"] for p in app.tokens.listing() if p["id"] in app.last_home and time.time() - app.last_home[p["id"]] < float(app.cfg.get("away_minutes", 10)) * 60]}
                 events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-KEEP_EVENTS:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
                                                    "phones": app.tokens.listing(), "net": app.net_all()}).encode())
@@ -1067,7 +1147,10 @@ def make_handler(app):
                     return self.reply(502, json.dumps({"error": "La cámara no responde"}).encode())
                 return self.reply(200, b"{}")
             if self.path == "/admin/settings":
-                clean, error = validate_settings(self.json_body())
+                body = self.json_body()
+                if "test_mode" in body:  # test mode lasts 30 minutes, then presence decides again
+                    body["test_until"] = int(time.time()) + 1800 if body.pop("test_mode") else 0
+                clean, error = validate_settings(body)
                 if error:
                     return self.reply(400, json.dumps({"error": error}).encode())
                 app.cfg.update(clean)
@@ -1076,6 +1159,8 @@ def make_handler(app):
                 save_options(app.cfg)
                 if any(k in SYNC_KEYS for k in clean):
                     threading.Thread(target=app.sync_once, daemon=True).start()
+                if "test_until" in clean or "auto_home" in clean or "away_minutes" in clean:
+                    threading.Thread(target=app.presence_once, daemon=True).start()
                 log.info("Settings changed from the admin page: %s", ", ".join(sorted(clean)))
                 return self.reply(200, b"{}")
             if self.path == "/sync":
@@ -1117,7 +1202,7 @@ def main():
     )
     app = Vigilante(load_config(args.config))
     save_options(app.cfg)  # options.json always exists and is complete
-    for target in (app.supervise, app.listen, app.cleanup, app.sync_loop, *( (app.wg.reconcile,) if app.wg else () )):
+    for target in (app.supervise, app.listen, app.cleanup, app.sync_loop, app.presence_loop, *( (app.wg.reconcile,) if app.wg else () )):
         threading.Thread(target=target, daemon=True).start()
     extra = app.cfg["admin_port"]
     if extra and extra != app.cfg["port"]:

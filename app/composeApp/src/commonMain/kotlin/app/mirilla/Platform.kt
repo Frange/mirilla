@@ -39,6 +39,9 @@ class Alerts(
     val ptz: suspend () -> PtzState? = { null },
     /** Orden de movimiento al servidor: "homecorner", "homepos", "savehome" o "nudge" (con dirección 0/2/4/6 y milisegundos). */
     val ptzDo: suspend (String, String, Int) -> Boolean = { _, _, _ -> false },
+    /** Modo prueba: segundos que le quedan (0 = apagado; null si no responde ningún servidor) y activarlo (30 min) o apagarlo. */
+    val testLeft: suspend () -> Int? = { null },
+    val setTest: suspend (Boolean) -> Boolean = { false },
 )
 
 /** [right]/[down]: milisegundos desde la esquina, o null si el servidor no sabe dónde está la cámara. */

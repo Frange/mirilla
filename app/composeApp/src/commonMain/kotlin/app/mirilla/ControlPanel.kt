@@ -88,26 +88,7 @@ fun ControlPanel(
     modifier: Modifier,
 ) {
     var help by remember { mutableStateOf("") }
-    var alertsOn by remember { mutableStateOf(ConfigStore.alertsOn) }
     val panelScope = rememberCoroutineScope()
-    // Se confirma con los servidores si este móvil recibe los avisos
-    // y se vuelve a preguntar cada pocos segundos: si se cambia desde otro móvil o desde la página admin, el botón se actualiza
-    LaunchedEffect(alerts) {
-        while (alerts != null) {
-            alerts.mine().let { if (it != null) alertsOn = it }
-            delay(5_000)
-        }
-    }
-    val alertsTile = alerts?.let {
-        val tip = if (alertsOn) "¿Estoy en casa? No: este móvil recibe los avisos de movimiento. Púlsalo si estás en casa para no recibirlos" else "¿Estoy en casa? Sí: este móvil no recibe avisos. Púlsalo para volver a recibirlos"
-        Tile(Icons.Filled.Home, if (alertsOn) "¿Estoy en casa?: no" else "¿Estoy en casa?: sí", !alertsOn, tip) {
-            help = tip
-            panelScope.launch {
-                if (alerts.setMine(!alertsOn)) alertsOn = !alertsOn
-                else help = "Para cambiarlo hay que estar en el wifi de casa"
-            }
-        }
-    }
     // «Fijar posición base» se pide desde Depuración (en Ajustes) y empieza al volver aquí
     LaunchedEffect(HomeRequest.pending, controller?.connected) {
         if (HomeRequest.pending && controller != null && controller.connected == true) {
@@ -144,7 +125,7 @@ fun ControlPanel(
                     }
                 }
             }
-            TileGrid(tiles(controller, full, alertsTile, goHome = {
+            TileGrid(tiles(controller, full, goHome = {
                 // La lleva el servidor (tiempos exactos); si no contesta, la mueve la propia app
                 panelScope.launch { if (alerts?.ptzDo?.invoke("homepos", "", 0) != true) controller.goHome { help = it } }
             }) { help = it }, big = !full, if (full) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f))
@@ -162,7 +143,6 @@ fun ControlPanel(
 private fun tiles(
     controller: CameraController,
     full: Boolean,
-    alertsTile: Tile?,
     goHome: () -> Unit,
     showHelp: (String) -> Unit,
 ): List<Tile> = buildList {
@@ -185,7 +165,6 @@ private fun tiles(
         })
     }
 
-    alertsTile?.let { add(it) }
     add(Tile(Icons.Filled.Home, "Posición base: ir", false, "Lleva la cámara a la posición base") {
         showHelp("Lleva la cámara a la posición base")
         goHome()
@@ -229,7 +208,7 @@ private fun tiles(
     }
 }
 
-private val BASIC_TILES = listOf("¿Estoy en casa?", "Posición base", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
+private val BASIC_TILES = listOf("Posición base", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable

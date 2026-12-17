@@ -189,6 +189,10 @@ internal object AlertServers {
 
     suspend fun setHomeMode(on: Boolean): Boolean = setting("home_mode", on)
 
+    suspend fun testLeft(): Int? = health()?.optInt("test_left", 0)
+
+    suspend fun setTest(on: Boolean): Boolean = setting("test_mode", on)
+
     suspend fun setImmichUpload(videos: Boolean, on: Boolean): Boolean = setting(if (videos) "immich_videos" else "immich_photos", on)
 
     suspend fun setEnabled(id: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
