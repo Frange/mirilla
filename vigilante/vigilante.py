@@ -36,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.25.0"
+VERSION = "1.25.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -58,6 +58,7 @@ EDITABLE = {
     "loading_delay_seconds": ("int", 0, 60),
     "auto_home": ("int", 0, 1),
     "away_seconds": ("int", 10, 3600),
+    "scan_seconds": ("int", 5, 300),
     "test_until": ("int", 0, 4102444800),
     "photo_burst": ("int", 1, 6),
     "immich_photos": ("int", 0, 1),
@@ -76,7 +77,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "night": (108, "cycle3"), "motion": (134, "bool"), "people": (170, "bool"), "record": (150, "bool"), "indicator": (101, "bool"), "wdr": (107, "bool")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "test_until", "photo_burst", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "scan_seconds", "test_until", "photo_burst", "immich_photos", "immich_videos")
 
 
 _SAVE_LOCK = threading.Lock()
@@ -158,6 +159,7 @@ def load_config(path):
     cfg.setdefault("home_mode", 0)
     cfg.setdefault("photo_burst", 3)  # photos taken one second apart; only the sharpest is kept, sent and uploaded (1 = just one)
     cfg.setdefault("auto_home", 1)  # alerts follow presence: any phone at home -> Home mode ON, nobody at home -> OFF
+    cfg.setdefault("scan_seconds", 10)  # how often both servers check which phones are at home
     cfg.setdefault("away_seconds", 40)  # seconds without any sign of a phone (ping or app) before it counts as away
     cfg.setdefault("test_until", 0)  # test mode (alerts forced ON) until this epoch second
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
@@ -897,7 +899,7 @@ class Vigilante:
             except Exception as e:
                 log.warning("Presence check failed: %s", e)
             first = False
-            time.sleep(10)
+            time.sleep(max(5, int(self.cfg.get("scan_seconds", 10))))
 
     # ---- where each phone connects from (home Wi-Fi or one of the tunnels) ----------------------
     def net_view(self):

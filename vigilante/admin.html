@@ -83,7 +83,8 @@
  </section>
  <section>
   <h2>Móviles <small>pulsa el nombre para poner un alias</small></h2>
-  <div id="scanbar"><small>Comprobado hace <b id="chk">…</b> · se comprueba cada 10 s</small><button class="s" id="scanbtn" onclick="scanNow()">Actualizar ahora</button></div>
+  <div id="scanbar"><small>Comprobado hace <b id="chk">…</b></small><button class="s" id="scanbtn" onclick="scanNow()">Actualizar ahora</button></div>
+  <label id="scanset" style="flex-direction:row;align-items:center;gap:10px;font-size:.8rem">Comprobar los móviles cada <input id="f_scan_seconds" type="number" min="5" max="300" style="width:80px;height:30px" onchange="saveScan()"> segundos ★</label>
   <div id="phones"></div>
   <h2>Últimos avisos</h2>
   <div id="events"></div>
@@ -91,7 +92,7 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home','away_seconds','photo_burst'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home','away_seconds','scan_seconds','photo_burst'];
 let checkedAt=0,homeMode=0,rev='',adminMin=5,loadDelay=5,testLeft=0,atHome=[];
 const FIELDS=[
  ['name','Nombre de este servidor','text',null,'Servidor'],
@@ -133,6 +134,7 @@ async function load(){
   showTab(localStorage.getItem('tab')||GROUPS[0]);
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
+ if(document.activeElement!==$('f_scan_seconds'))$('f_scan_seconds').value=d.settings.scan_seconds;
  checkedAt=d.phones.length&&d.phones[0].checked>=0?Date.now()-d.phones[0].checked*1000:0;
  $('phones').innerHTML=d.phones.length?d.phones.map(p=>{
   // Tunnel data of every server (the same phone can be seen by both)
@@ -243,6 +245,7 @@ $('live').addEventListener('ended',()=>stopLive(adminMin>0?`Vídeo parado a los 
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing){stopLive();window._resume=true}}else if(window._resume){window._resume=false;playLive()}});
 window.addEventListener('pagehide',()=>{if(playing)stopLive()});
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
+async function saveScan(){const v=Number($('f_scan_seconds').value);const r=await fetch('/admin/settings',{method:'POST',body:JSON.stringify({scan_seconds:v})});if(!r.ok){alert('Entre 5 y 300 segundos')}load()}
 async function scanNow(){const b=$('scanbtn');b.disabled=true;b.textContent='Comprobando…';try{await fetch('/admin/scan',{method:'POST',body:'{}'})}catch(e){}b.disabled=false;b.textContent='Actualizar ahora';await load()}
 setInterval(()=>{const c=$('chk');if(c)c.textContent=checkedAt?Math.max(0,Math.round((Date.now()-checkedAt)/1000))+' s':'—'},1000);
 async function alias(id,cur){const v=prompt('Alias de este móvil (vacío = quitar):',cur);if(v===null)return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,alias:v})});load()}
