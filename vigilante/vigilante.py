@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.19.0"
+VERSION = "1.19.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -426,6 +426,7 @@ class Vigilante:
         self.fcm = Fcm(cfg["fcm"]["service_account"])
         self.tuya_version, self.camera_lock, self.camera_cache = 3.5, threading.Lock(), (0, {}, False)
         self.origins = {}
+        self.lan_seen = {}  # phone id -> last time it was seen on the home Wi-Fi
         self.home_busy = 0
         self.ptz_pos = None   # [right ms, down ms] from the corner, while known
         self.live_lock = threading.Lock()  # one live view at a time (the camera allows few RTSP sessions)
@@ -940,7 +941,13 @@ def make_handler(app):
                 who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
-                    if app.cfg.get("auto_home") and not app.cfg.get("home_mode") and app.net_view()["origins"].get(who, {}).get("lan"):
+                    # Only an ARRIVAL counts (the phone was not on the home Wi-Fi for 10+ minutes): while it stays, the manual switch is respected
+                    arrived = False
+                    if app.net_view()["origins"].get(who, {}).get("lan"):
+                        prev = app.lan_seen.get(who)
+                        arrived = prev is not None and time.time() - prev > 600
+                        app.lan_seen[who] = time.time()
+                    if arrived and app.cfg.get("auto_home") and not app.cfg.get("home_mode"):
                         app.cfg["home_mode"] = 1
                         app.cfg["_updated"] = time.time()
                         save_options(app.cfg)
