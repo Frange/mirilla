@@ -35,7 +35,8 @@ internal object Notifier {
         prefs.edit().putString("horas", times.joinToString(",")).apply()
         manager.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Movimiento y personas", NotificationManager.IMPORTANCE_HIGH))
         val picture = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        val saved = if (!preview && jpeg != null && picture != null) runCatching { savePhoto(context, jpeg) }.getOrNull() else null
+        // También la vista previa (fuera de casa llega solo esa) se guarda, para que tocar el aviso abra siempre una foto
+        val saved = if (jpeg != null && picture != null) runCatching { savePhoto(context, jpeg) }.getOrNull() else null
         manager.notify(ALERT_ID, build(context, title, times, from, picture, saved, preview))
     }
 
@@ -88,7 +89,7 @@ internal object Notifier {
         val builder = Notification.Builder(context, ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle(if (times.size > 1) "${times.size} avisos de la cámara" else title)
-            .setContentText(if (times.size > 1) "A las $hours" else if (picture != null && !preview) "A las $hours · toca para abrir la foto" else "A las $hours")
+            .setContentText(if (times.size > 1) "A las $hours" else if (picture != null && saved != null) "A las $hours · toca para abrir la foto" + (if (preview) " (vista previa)" else "") else "A las $hours")
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
         if (picture == null) {

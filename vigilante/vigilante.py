@@ -36,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.25.1"
+VERSION = "1.26.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -743,6 +743,25 @@ class Vigilante:
                 found.append((m.group(1), m.group(2).lower().replace("-", ":"), line.split()[-1].upper() if not windows else ""))
         return found
 
+    def devices(self):
+        """Hosts seen on the home network (after poking every address), with a best-effort name, for assigning them to phones."""
+        self.sweep()
+        prefix = self.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
+        seen = {}
+        for ip, mac, state in self.neighbour_list():
+            if ip.startswith(prefix) and not ip.endswith(".255") and state not in ("FAILED", "INCOMPLETE") and mac != "ff:ff:ff:ff:ff:ff":
+                seen[mac] = ip
+        def name(ip):
+            try:
+                return socket.gethostbyaddr(ip)[0].split(".")[0]
+            except Exception:
+                return ""
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(16) as pool:
+            names = dict(zip(seen.values(), pool.map(name, seen.values(), timeout=6)))
+        owners = {m: i for i, m in self.phone_macs.items()}
+        return sorted(({"ip": ip, "mac": mac, "name": names.get(ip, ""), "phone": owners.get(mac, "")} for mac, ip in seen.items()), key=lambda d: [int(x) for x in d["ip"].split(".")])
+
     def sweep(self):
         """Pokes every address of the home network with an empty UDP packet: the ones that exist answer ARP, and show up in the table."""
         prefix = self.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
@@ -807,7 +826,7 @@ class Vigilante:
             when = "" if not t else (datetime.datetime.fromtimestamp(t).strftime("hoy %H:%M") if datetime.date.fromtimestamp(t) == datetime.date.today() else datetime.datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
             silent = int(now - self.last_home.get(i, 0)) if home else 0
             rows.append(dict(p, checked=int(now - self.scan_done) if self.scan_done else -1, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 40)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
-                             now=bool((seen and now - seen[1] < 120) or (home and now - self.last_home.get(i, 0) < 90))))
+                             mac=self.phone_macs.get(i, ""), now=bool((seen and now - seen[1] < 120) or (home and now - self.last_home.get(i, 0) < 90))))
         return rows
 
     def push_debug(self, title, body):
@@ -846,7 +865,7 @@ class Vigilante:
                 for ip, m, state in table:
                     if m != mac:
                         continue
-                    alive = state in ("REACHABLE", "DELAY", "PROBE") or self.ping(ip)
+                    alive = self.ping(ip)  # only a real answer counts: an entry "being checked" in the table proves nothing
                     if alive:
                         if ip != self.phone_ips.get(i):
                             self.remember_ip(i, ip)
@@ -1251,6 +1270,8 @@ def make_handler(app):
                 return self.reply(200, (HERE / "admin.html").read_bytes(), "text/html; charset=utf-8")
             if self.path == "/admin/net":
                 return self.reply(200, json.dumps(app.net_view()).encode())
+            if self.path == "/admin/devices":
+                return self.reply(200, json.dumps(app.devices()).encode())
             if self.path == "/admin/wg":
                 return self.reply(200, json.dumps({"enabled": bool(app.wg), "peers": app.wg.listing() if app.wg else []}).encode())
             if self.path == "/admin/camera":
@@ -1365,6 +1386,28 @@ def make_handler(app):
                 except Exception as e:
                     log.warning("Camera switch failed: %s", e)
                     return self.reply(502, json.dumps({"error": "La cámara no responde"}).encode())
+                return self.reply(200, b"{}")
+            if self.path == "/admin/assign":
+                # Tells the servers which device of the network is which phone (so presence works without opening the app)
+                body = self.json_body()
+                who, mac, ip = str(body.get("id", ""))[:20], str(body.get("mac", "")).lower(), str(body.get("ip", ""))
+                if not any(p["id"] == who for p in app.tokens.listing()):
+                    return self.send_error(404)
+                if mac and not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+                    return self.send_error(400)
+                if mac:
+                    app.phone_macs[who] = mac
+                    try:
+                        ipaddress.ip_address(ip)
+                        app.phone_ips[who] = ip
+                    except ValueError:
+                        pass
+                    app.last_home[who] = time.time()
+                    app.note_conn(who, "Wifi de casa")
+                else:
+                    app.phone_macs.pop(who, None)
+                app._save_presence()
+                threading.Thread(target=app.sync_once, daemon=True).start()
                 return self.reply(200, b"{}")
             if self.path.startswith("/admin/scan"):
                 # "Update now": check the phones right away here and, unless asked locally, on the other server too

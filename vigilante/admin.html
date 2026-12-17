@@ -56,6 +56,11 @@
  <small id="defmsg" class="ok"></small>
 </div>
 <div id="banner"></div>
+<div id="devpick" style="display:none;position:fixed;inset:0;z-index:20;background:#000a;align-items:center;justify-content:center"><div style="background:#1e2127;border-radius:14px;padding:18px;width:min(560px,94vw);max-height:80vh;display:flex;flex-direction:column;gap:10px">
+ <div style="display:flex;justify-content:space-between;align-items:center"><b>¿Cuál de estos es el móvil?</b><button class="s" onclick="$('devpick').style.display='none'">Cerrar</button></div>
+ <small>Conecta ese móvil al wifi y elígelo aquí: así el servidor lo reconoce sin abrir la app. Si dudas, apaga el wifi del móvil, pulsa «Buscar de nuevo» y mira cuál desaparece.</small>
+ <div id="devlist" style="overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
+ <button class="s" onclick="loadDevices()">Buscar de nuevo</button></div></div>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
@@ -151,9 +156,9 @@ async function load(){
   const label=(p.kind==='desktop'?'💻 ':'')+esc(p.alias||p.name);
   return `<div class="ph${p.blocked?' blk':''}"><div class="top"><b onclick="alias('${p.id}','${esc(p.alias||'').replace(/'/g,'')}')" title="Pulsa para poner un alias">${label} ✎</b>${chip}</div>
    <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)}${p.app?' · app '+esc(p.app):''}${p.debug?' · debug':''}</small>
-   <small>${line}</small>
+   <small>${line}${p.mac?' · '+esc(p.mac):' · sin dispositivo asignado'}</small>
    <div class="acts">${p.kind==='desktop'?'<small>Ordenador: no recibe avisos ni cuenta como «en casa»</small>':`<label><input type="checkbox" ${p.enabled&&!p.blocked?'checked':''} ${p.blocked?'disabled':''} onchange="phone('${p.id}',this.checked)"> Recibe avisos</label>`}
-   <button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+   <button class="s" onclick="pickDevice('${p.id}')" title="Elegir qué dispositivo de la red es este móvil">Dispositivo</button><button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
  $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,6).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){
@@ -246,6 +251,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing
 window.addEventListener('pagehide',()=>{if(playing)stopLive()});
 async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
 async function saveScan(){const v=Number($('f_scan_seconds').value);const r=await fetch('/admin/settings',{method:'POST',body:JSON.stringify({scan_seconds:v})});if(!r.ok){alert('Entre 5 y 300 segundos')}load()}
+let pickId='';
+async function pickDevice(id){pickId=id;$('devpick').style.display='flex';loadDevices()}
+async function loadDevices(){
+ $('devlist').innerHTML='<small>Buscando dispositivos en la red…</small>';
+ try{const list=await (await fetch('/admin/devices')).json();
+  $('devlist').innerHTML=list.length?list.map(d=>`<button class="s" style="text-align:left;display:flex;justify-content:space-between;gap:10px" onclick="assignDevice('${d.mac}','${d.ip}')"><span>${esc(d.name||'(sin nombre)')} <small>${d.ip}</small></span><small>${d.mac}${d.phone?' · ya asignado':''}</small></button>`).join(''):'<small>No se ve ningún dispositivo.</small>'}
+ catch(e){$('devlist').innerHTML='<small>No se pudo leer la red.</small>'}}
+async function assignDevice(mac,ip){await fetch('/admin/assign',{method:'POST',body:JSON.stringify({id:pickId,mac,ip})});$('devpick').style.display='none';load()}
 async function scanNow(){const b=$('scanbtn');b.disabled=true;b.textContent='Comprobando…';try{await fetch('/admin/scan',{method:'POST',body:'{}'})}catch(e){}b.disabled=false;b.textContent='Actualizar ahora';await load()}
 setInterval(()=>{const c=$('chk');if(c)c.textContent=checkedAt?Math.max(0,Math.round((Date.now()-checkedAt)/1000))+' s':'—'},1000);
 async function alias(id,cur){const v=prompt('Alias de este móvil (vacío = quitar):',cur);if(v===null)return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,alias:v})});load()}
