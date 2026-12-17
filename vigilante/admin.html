@@ -242,7 +242,7 @@ async function alias(id,cur){const v=prompt('Alias de este móvil (vacío = quit
 async function block(id,b){if(b&&!confirm('¿Bloquear este móvil? Dejará de recibir avisos, perderá el túnel y no podrá volver a pedirlo.'))return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,blocked:b})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
 async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
-load();loadCamera();loadWg();playLive();setInterval(load,30000);setInterval(loadCamera,10000);setInterval(loadWg,30000);
+load();loadCamera();loadWg();playLive();setInterval(load,10000);setInterval(loadCamera,10000);setInterval(loadWg,30000);
 // Waits for the server to say something changed (another server, an app or this page) and refreshes at once
 (async function watch(){for(;;){try{const j=await (await fetch('/admin/wait?v='+rev)).json();if(j.v!==rev){await load()}}catch(e){await new Promise(r=>setTimeout(r,5000))}}})();
 </script></body></html>

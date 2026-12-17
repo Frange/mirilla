@@ -34,7 +34,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.23.0"
+VERSION = "1.23.1"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -811,7 +811,7 @@ class Vigilante:
             except Exception as e:
                 log.warning("Presence check failed: %s", e)
             first = False
-            time.sleep(20)
+            time.sleep(10)
 
     # ---- where each phone connects from (home Wi-Fi or one of the tunnels) ----------------------
     def net_view(self):
