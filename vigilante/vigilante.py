@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.19.1"
+VERSION = "1.19.2"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -941,12 +941,14 @@ def make_handler(app):
                 who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
-                    # Only an ARRIVAL counts (the phone was not on the home Wi-Fi for 10+ minutes): while it stays, the manual switch is respected
+                    # Only an ARRIVAL counts: the phone was last seen away (tunnel / mobile data) or not on the home Wi-Fi for 10+ minutes.
+                    # While it stays on the Wi-Fi the manual switch is respected.
                     arrived = False
-                    if app.net_view()["origins"].get(who, {}).get("lan"):
-                        prev = app.lan_seen.get(who)
-                        arrived = prev is not None and time.time() - prev > 600
-                        app.lan_seen[who] = time.time()
+                    on_lan = bool(app.net_view()["origins"].get(who, {}).get("lan"))
+                    prev = app.lan_seen.get(who)
+                    if on_lan and prev is not None:
+                        arrived = prev[0] == "away" or time.time() - prev[1] > 600
+                    app.lan_seen[who] = ("lan" if on_lan else "away", time.time())
                     if arrived and app.cfg.get("auto_home") and not app.cfg.get("home_mode"):
                         app.cfg["home_mode"] = 1
                         app.cfg["_updated"] = time.time()
