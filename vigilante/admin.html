@@ -150,12 +150,12 @@ async function load(){
   let chip,line;
   if(p.blocked){chip='<span class="chip bad">⛔ Bloqueado</span>';line='Sin acceso: no recibe avisos ni puede usar el túnel'}
   else if(p.home&&p.silent>30){chip='<span class="chip ok">🏠 En casa (¿?)</span>';line='Sin respuesta desde hace '+p.silent+' s · si no vuelve, se da por fuera en '+p.left+' s'}
-  else if(p.home){chip='<span class="chip ok">🏠 En casa</span>';line=(lan?'Conectado ahora':'Última señal '+ago(p.t))+' · Wifi de casa'+(p.ip?' · '+esc(p.ip):'')}
+  else if(p.home){chip='<span class="chip ok">🏠 En casa</span>';line=(lan?'Conectado ahora':'Última señal '+ago(p.t))+' · Wifi de casa'}
   else if(tun){chip='<span class="chip tun">🔒 Fuera de casa</span>';line='Conectado ahora · '+esc(tun.t)}
   else {chip='<span class="chip off">⚪ Sin conexión</span>';line=p.t?'Última conexión: '+ago(p.t)+' · '+esc(p.how):'Sin conexiones registradas'}
   const label=(p.kind==='desktop'?'💻 ':'')+esc(p.alias||p.name);
   return `<div class="ph${p.blocked?' blk':''}"><div class="top"><b onclick="alias('${p.id}','${esc(p.alias||'').replace(/'/g,'')}')" title="Pulsa para poner un alias">${label} ✎</b>${chip}</div>
-   <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)}${p.app?' · app '+esc(p.app):''}${p.debug?' · debug':''}</small>
+   <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)}${p.ip?' · IP '+esc(p.ip):' · IP desconocida'}${p.app?' · app '+esc(p.app):''}${p.debug?' · debug':''}</small>
    <small>${line}${p.mac?' · '+esc(p.mac):' · sin dispositivo asignado'}</small>
    <div class="acts">${p.kind==='desktop'?'<small>Ordenador: no recibe avisos ni cuenta como «en casa»</small>':`<label><input type="checkbox" ${p.enabled&&!p.blocked?'checked':''} ${p.blocked?'disabled':''} onchange="phone('${p.id}',this.checked)"> Recibe avisos</label>`}
    <button class="s" onclick="pickDevice('${p.id}')" title="Elegir qué dispositivo de la red es este móvil">Dispositivo</button><button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';

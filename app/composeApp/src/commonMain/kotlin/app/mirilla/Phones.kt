@@ -89,9 +89,8 @@ fun PhoneList(alerts: Alerts) {
                         Text(
                             buildString {
                                 if (phone.alias.isNotBlank()) append(phone.name).append(" · ")
-                                append("#").append(phone.id.takeLast(4)).append(" · ")
+                                append("#").append(phone.id.takeLast(4)).append(" · IP ").append(phone.ip.ifBlank { "desconocida" }).append(" · ")
                                 append(if (phone.last.isBlank()) "Sin conexiones registradas" else "Última conexión: ${phone.last} · ${phone.how}")
-                                if (phone.home && phone.ip.isNotBlank()) append(" · ").append(phone.ip)
                             },
                             style = MaterialTheme.typography.bodySmall,
                         )
