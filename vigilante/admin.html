@@ -158,6 +158,7 @@ async function load(){
    <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)}${p.ip?' · IP '+esc(p.ip):' · IP desconocida'}${p.app?' · app '+esc(p.app):''}${p.debug?' · debug':''}</small>
    <small>${line}${p.mac?' · '+esc(p.mac):' · sin dispositivo asignado'}</small>
    <div class="acts">${p.kind==='desktop'?'<small>Ordenador: no recibe avisos ni cuenta como «en casa»</small>':`<label><input type="checkbox" ${p.enabled&&!p.blocked?'checked':''} ${p.blocked?'disabled':''} onchange="phone('${p.id}',this.checked)"> Recibe avisos</label>`}
+   ${p.kind==='desktop'?'':`<label title="Los móviles con debug reciben un aviso cuando este entra o sale de casa"><input type="checkbox" ${p.watch?'checked':''} onchange="watchPhone('${p.id}',this.checked)"> Avisar si entra/sale</label>`}
    <button class="s" onclick="pickDevice('${p.id}')" title="Elegir qué dispositivo de la red es este móvil">Dispositivo</button><button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
  $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,6).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
@@ -261,6 +262,7 @@ async function loadDevices(){
 async function assignDevice(mac,ip){await fetch('/admin/assign',{method:'POST',body:JSON.stringify({id:pickId,mac,ip})});$('devpick').style.display='none';load()}
 async function scanNow(){const b=$('scanbtn');b.disabled=true;b.textContent='Comprobando…';try{await fetch('/admin/scan',{method:'POST',body:'{}'})}catch(e){}b.disabled=false;b.textContent='Actualizar ahora';await load()}
 setInterval(()=>{const c=$('chk');if(c)c.textContent=checkedAt?Math.max(0,Math.round((Date.now()-checkedAt)/1000))+' s':'—'},1000);
+async function watchPhone(id,w){await fetch('/phones',{method:'POST',body:JSON.stringify({id,watch:w})});load()}
 async function alias(id,cur){const v=prompt('Alias de este móvil (vacío = quitar):',cur);if(v===null)return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,alias:v})});load()}
 async function block(id,b){if(b&&!confirm('¿Bloquear este móvil? Dejará de recibir avisos, perderá el túnel y no podrá volver a pedirlo.'))return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,blocked:b})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}

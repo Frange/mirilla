@@ -89,7 +89,7 @@ internal object AlertServers {
             Phone(
                 it.getString("id"), it.optString("name", "Móvil"), it.optBoolean("enabled", true), it.optString("seen"),
                 alias = it.optString("alias"), blocked = it.optBoolean("blocked"), home = it.optBoolean("home"), how = it.optString("how"),
-                last = it.optString("when"), ip = it.optString("ip"), now = it.optBoolean("now"), debug = it.optBoolean("debug"), kind = it.optString("kind"), checked = it.optInt("checked", -1),
+                last = it.optString("when"), ip = it.optString("ip"), now = it.optBoolean("now"), debug = it.optBoolean("debug"), kind = it.optString("kind"), checked = it.optInt("checked", -1), watch = it.optBoolean("watch", true),
             )
         }
     }
@@ -197,6 +197,10 @@ internal object AlertServers {
     suspend fun scan() = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).firstOrNull { post("$it/admin/scan") }
         Unit
+    }
+
+    suspend fun setWatch(id: String, watch: Boolean) = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).forEach { post("$it/phones", JSONObject().put("id", id).put("watch", watch).toString()) }
     }
 
     suspend fun setAlias(id: String, alias: String) = withContext(Dispatchers.IO) {

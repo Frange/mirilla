@@ -99,6 +99,10 @@ fun PhoneList(alerts: Alerts) {
                             Text("Avisos", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             Switch(phone.enabled && !phone.blocked, { on -> scope.launch { alerts.setEnabled(phone.id, on); load() } }, enabled = !phone.blocked)
                         }
+                        if (phone.kind != "desktop") Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Avisar si entra o sale de casa", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(phone.watch, { on -> scope.launch { alerts.setWatch(phone.id, on); load() } })
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { renaming = phone }) { Text("Alias") }
                             TextButton(onClick = { scope.launch { alerts.setBlocked(phone.id, !phone.blocked); load() } }) { Text(if (phone.blocked) "Desbloquear" else "Bloquear") }

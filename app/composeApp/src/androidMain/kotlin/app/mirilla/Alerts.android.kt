@@ -98,6 +98,7 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         testLeft = { AlertServers.testLeft() },
         setTest = { AlertServers.setTest(it) },
         scan = { AlertServers.scan() },
+        setWatch = { id, w -> AlertServers.setWatch(id, w) },
         setAlias = { id, alias -> AlertServers.setAlias(id, alias) },
         setBlocked = { id, blocked -> AlertServers.setBlocked(id, blocked) },
         setImmich = { videos, on -> AlertServers.setImmichUpload(videos, on) },

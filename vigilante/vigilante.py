@@ -36,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.27.0"
+VERSION = "1.28.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -225,7 +225,7 @@ class Tokens:
     def listing(self):
         with self.lock:
             return [{"id": self.ident(t), "name": e.get("name", "Phone"), "alias": e.get("alias", ""), "enabled": e.get("enabled", True), "blocked": bool(e.get("blocked")),
-                     "debug": bool(e.get("debug")), "kind": e.get("kind", ""), "seen": e.get("seen", ""), "app": e.get("app", "")}
+                     "debug": bool(e.get("debug")), "watch": bool(e.get("watch", True)), "kind": e.get("kind", ""), "seen": e.get("seen", ""), "app": e.get("app", "")}
                     for t, e in self.items.items() if not e.get("deleted")]
 
     def set_field(self, ident, key, value, stamp=True):
@@ -277,7 +277,7 @@ class Tokens:
                     continue
                 mine = self.items.get(token)
                 if mine is None or float(entry.get("changed", 0)) > float(mine.get("changed", 0)):
-                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted", "app", "alias", "blocked", "debug", "kind") if k in entry}
+                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted", "app", "alias", "blocked", "debug", "kind", "watch") if k in entry}
                     changed = True
             if changed:
                 self._save()
@@ -942,6 +942,8 @@ class Vigilante:
             self.pstate[i] = state
             if prev is None or prev == state or (prev == "tunnel" and state == "away"):
                 continue
+            if not p["watch"]:
+                continue
             what = "ha llegado a casa" if state == "home" else ("ha salido de casa" if prev == "home" else "se ha conectado por túnel")
             self.push_debug(f"{p['alias'] or p['name']} {what}", f"{datetime.datetime.now().strftime('%H:%M')} · {c.get('how', '')}")
             log.info("%s %s", p["alias"] or p["name"], what)
@@ -1503,6 +1505,8 @@ def make_handler(app):
                 else:
                     if "enabled" in body:
                         app.tokens.set_enabled(ident, bool(body["enabled"]))
+                    if "watch" in body:  # whether the debug phones are told when this phone comes or goes
+                        app.tokens.set_field(ident, "watch", bool(body["watch"]))
                     if "alias" in body:
                         app.tokens.set_field(ident, "alias", str(body["alias"]).strip()[:30])
                     if "blocked" in body:

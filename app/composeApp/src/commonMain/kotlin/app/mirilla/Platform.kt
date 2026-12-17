@@ -24,6 +24,8 @@ class Phone(
     val how: String = "", val last: String = "", val ip: String = "", val now: Boolean = false, val debug: Boolean = false, val kind: String = "",
     /** Segundos desde la última comprobación de presencia en el servidor (-1 si no se sabe). */
     val checked: Int = -1,
+    /** Si los móviles con debug reciben un aviso cuando este entra o sale de casa. */
+    val watch: Boolean = true,
 )
 
 class Alerts(
@@ -51,6 +53,7 @@ class Alerts(
     val setTest: suspend (Boolean) -> Boolean = { false },
     /** Pide a los servidores que comprueben ya qué móviles hay en casa. */
     val scan: suspend () -> Unit = {},
+    val setWatch: suspend (String, Boolean) -> Unit = { _, _ -> },
     val setAlias: suspend (String, String) -> Unit = { _, _ -> },
     val setBlocked: suspend (String, Boolean) -> Unit = { _, _ -> },
 )
