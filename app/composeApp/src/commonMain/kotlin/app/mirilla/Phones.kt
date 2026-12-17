@@ -39,6 +39,7 @@ private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>
     Triple("clip_seconds", "Seg. de vídeo (0 = no)", null),
     Triple("keep_days", "Días que guarda fotos", null),
     Triple("takeover_after_seconds", "Seg. antes de relevo", null),
+    Triple("auto_home", "Modo casa auto al wifi", listOf("1" to "Sí", "0" to "No")),
     Triple("snapshot_stream", "Foto", listOf("stream0" to "HD", "stream1" to "SD")),
     Triple("clip_stream", "Vídeo", listOf("stream0" to "HD", "stream1" to "SD")),
 )

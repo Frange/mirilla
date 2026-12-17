@@ -113,7 +113,7 @@ internal object AlertServers {
     }
 
     /** Parámetros que se copian entre los servidores y que se pueden cambiar desde el modo debug. */
-    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
+    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
 
     suspend fun options(): Map<String, String>? = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/admin/data") }?.let { text ->

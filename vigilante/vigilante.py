@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.17.0"
+VERSION = "1.18.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -53,6 +53,7 @@ EDITABLE = {
     "remote_view_minutes": ("int", 0, 120),
     "admin_view_minutes": ("int", 0, 120),
     "loading_delay_seconds": ("int", 0, 60),
+    "auto_home": ("int", 0, 1),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
 }
@@ -65,7 +66,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -133,6 +134,7 @@ def load_config(path):
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
+    cfg.setdefault("auto_home", 1)  # a phone on the home Wi-Fi switches Home mode ON (never OFF: that stays manual)
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
     cfg.setdefault("corner_tilt_s", 5)
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
@@ -910,6 +912,12 @@ def make_handler(app):
                 who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
+                    if app.cfg.get("auto_home") and not app.cfg.get("home_mode") and app.net_view()["origins"].get(who, {}).get("lan"):
+                        app.cfg["home_mode"] = 1
+                        app.cfg["_updated"] = time.time()
+                        save_options(app.cfg)
+                        threading.Thread(target=app.sync_once, daemon=True).start()
+                        log.info("Home mode switched on automatically: a phone is on the home Wi-Fi")
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
                                                                   "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())

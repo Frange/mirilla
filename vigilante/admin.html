@@ -82,7 +82,7 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home'];
 let homeMode=0,rev='',adminMin=5,loadDelay=5;
 const FIELDS=[
  ['name','Nombre de este servidor','text',null,'Servidor'],
@@ -100,6 +100,7 @@ const FIELDS=[
  ['loading_delay_seconds','Segundos antes de mostrar «Conectando…»','number',null,'Vídeo'],
  ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
  ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
+ ['auto_home','Modo casa automático al conectarse un móvil al wifi (solo lo activa; quitarlo es manual)','select',[['1','Sí'],['0','No']],'Avisos'],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
  ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
 ];
