@@ -36,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.26.0"
+VERSION = "1.27.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -728,6 +728,49 @@ class Vigilante:
             self._save_presence()
 
     @staticmethod
+    def arp_probe(ip):
+        """Asks the network "who has this address?" and returns the hardware address that answers: '' if nobody does,
+        None if this machine cannot do it. An ARP answer comes from the phone's Wi-Fi chip even when it ignores pings."""
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            return None
+        if os.name == "nt":
+            try:
+                import ctypes
+                mac, size = ctypes.create_string_buffer(6), ctypes.c_ulong(6)
+                done = ctypes.windll.iphlpapi.SendARP(ctypes.windll.ws2_32.inet_addr(ip.encode()), 0, mac, ctypes.byref(size))
+                return mac.raw[:6].hex(":") if done == 0 else ""
+            except Exception:
+                return None
+        for cmd in (["arping", "-c", "1", "-w", "1", ip], ["sudo", "-n", "arping", "-c", "1", "-w", "1", ip]):
+            try:
+                done = subprocess.run(cmd, capture_output=True, text=True, timeout=6)
+            except Exception:
+                return None
+            text = done.stdout + done.stderr
+            if "not permitted" in text or "password" in text:
+                continue
+            found = re.search(r"\[((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})\]", done.stdout)
+            return found.group(1).lower() if found else ""
+        return None
+
+    def answers(self, i, ip):
+        """True if the phone is at this address: its own hardware address answers (not another device that took the address)."""
+        mac = self.arp_probe(ip)
+        if mac is None:
+            return self.ping(ip)  # no ARP possible here: a ping will do
+        if not mac:
+            return False
+        known = self.phone_macs.get(i)
+        if known and mac != known:
+            return False
+        if not known:
+            self.phone_macs[i] = mac
+            self._save_presence()
+        return True
+
+    @staticmethod
     def neighbour_list():
         """(ip, mac, state) of the hosts this machine knows on the network (the ARP / neighbour table)."""
         windows = os.name == "nt"
@@ -826,7 +869,7 @@ class Vigilante:
             when = "" if not t else (datetime.datetime.fromtimestamp(t).strftime("hoy %H:%M") if datetime.date.fromtimestamp(t) == datetime.date.today() else datetime.datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
             silent = int(now - self.last_home.get(i, 0)) if home else 0
             rows.append(dict(p, checked=int(now - self.scan_done) if self.scan_done else -1, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 40)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
-                             mac=self.phone_macs.get(i, ""), now=bool((seen and now - seen[1] < 120) or (home and now - self.last_home.get(i, 0) < 90))))
+                             mac=self.phone_macs.get(i, ""), now=bool(home and now - self.last_home.get(i, 0) < 30)))
         return rows
 
     def push_debug(self, title, body):
@@ -843,15 +886,20 @@ class Vigilante:
         """Both servers ping every known phone address and keep the freshest sign of life (they share it)."""
         now = time.time()
         failing = []
+        todo = []
         for i, ip in dict(self.phone_ips).items():
             seen = self.origins.get(i)
-            if seen and seen[0] == ip and now - seen[1] < 90:
+            if seen and seen[0] == ip and now - seen[1] < 20:
                 self.last_home[i] = now
-            elif self.ping(ip):
-                self.last_home[i] = now
-                self.note_conn(i, "Wifi de casa", now)
-                if i not in self.phone_macs:
-                    self.remember_ip(i, ip)
+            else:
+                todo.append((i, ip))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as pool:  # each probe may wait a few seconds: all phones at once
+            results = list(pool.map(lambda t: self.answers(*t), todo))
+        for (i, ip), alive in zip(todo, results):
+            if alive:
+                self.last_home[i] = time.time()
+                self.note_conn(i, "Wifi de casa", self.last_home[i])
             else:
                 failing.append(i)
         # A phone that does not answer a ping may still be there (it ignores pings while asleep, or the router gave it another address):
@@ -865,7 +913,7 @@ class Vigilante:
                 for ip, m, state in table:
                     if m != mac:
                         continue
-                    alive = self.ping(ip)  # only a real answer counts: an entry "being checked" in the table proves nothing
+                    alive = self.answers(i, ip)  # only a real answer counts: an entry "being checked" in the table proves nothing
                     if alive:
                         if ip != self.phone_ips.get(i):
                             self.remember_ip(i, ip)
