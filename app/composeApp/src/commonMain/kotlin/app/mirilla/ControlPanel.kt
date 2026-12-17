@@ -99,8 +99,8 @@ fun ControlPanel(
         }
     }
     val alertsTile = alerts?.let {
-        val tip = if (alertsOn) "Modo casa desactivado: este móvil recibe los avisos de movimiento. Púlsalo si estás en casa para no recibirlos" else "Modo casa activado: este móvil no recibe avisos. Púlsalo para volver a recibirlos"
-        Tile(Icons.Filled.Home, if (alertsOn) "Modo casa: no" else "Modo casa: sí", !alertsOn, tip) {
+        val tip = if (alertsOn) "¿Estoy en casa? No: este móvil recibe los avisos de movimiento. Púlsalo si estás en casa para no recibirlos" else "¿Estoy en casa? Sí: este móvil no recibe avisos. Púlsalo para volver a recibirlos"
+        Tile(Icons.Filled.Home, if (alertsOn) "¿Estoy en casa?: no" else "¿Estoy en casa?: sí", !alertsOn, tip) {
             help = tip
             panelScope.launch {
                 if (alerts.setMine(!alertsOn)) alertsOn = !alertsOn
@@ -229,7 +229,7 @@ private fun tiles(
     }
 }
 
-private val BASIC_TILES = listOf("Modo casa", "Posición base", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
+private val BASIC_TILES = listOf("¿Estoy en casa?", "Posición base", "Privacidad", "Seguir movimiento", "Sensib.", "Detectar sonido", "Oído", "Sirena", "Altavoz")
 
 /** Botones de altura holgada; si no caben, se desplaza el panel entero. */
 @Composable
@@ -237,7 +237,13 @@ private fun TileGrid(tiles: List<Tile>, big: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier) {
         val columns = if (big) (maxWidth / 105.dp).toInt().coerceIn(3, 4) else (maxWidth / 72.dp).toInt().coerceIn(3, 8)
         Column(if (big) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
-            tiles.chunked(columns).forEach { row ->
+            // «¿Estoy en casa?» ocupa toda la fila, de lado a lado
+            tiles.firstOrNull { it.label.startsWith("¿Estoy") }?.let { wide ->
+                Row(if (big) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    TileButton(wide, big, Modifier.weight(1f).fillMaxHeight().heightIn(min = if (big) 64.dp else 66.dp))
+                }
+            }
+            tiles.filterNot { it.label.startsWith("¿Estoy") }.chunked(columns).forEach { row ->
                 // Toda la fila toma la altura del botón más alto (letra grande del sistema)
                 Row(if (big) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (big) 10.dp else 6.dp)) {
                     row.forEach { tile -> TileButton(tile, big, Modifier.weight(1f).fillMaxHeight().heightIn(min = if (big) 64.dp else 66.dp)) }

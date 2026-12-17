@@ -23,9 +23,10 @@
  body{transition:background .4s} body.home{background:#12301f}
  #banner{display:none;background:#1f8a4c;color:#fff;font-weight:600;text-align:center;padding:10px 14px;border-radius:12px;font-size:1rem;letter-spacing:.02em}
  body.home #banner{display:block} body.home section{background:#193a28}
- #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:10px;flex:1;min-height:0}
+ #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:10px;flex:1;min-height:0}
  .tile{container-type:size;background:#2c2c2e;border-radius:16px;padding:6px;text-align:center;cursor:pointer;user-select:none;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px}
  .tile.on{background:#0a84ff} .tile .i{font-size:34cqh;line-height:1.1} .tile b{font-size:15cqh;line-height:1.15} .tile{gap:3px;border-radius:20px} .tile span{font-size:12cqh;opacity:.8}
+ .tile.wide{grid-column:1/-1}
  .tile.off{opacity:.45;cursor:default}
  @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-template-rows:none;grid-auto-rows:110px;flex:none}section{overflow:visible}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
 
@@ -49,7 +50,7 @@
  <button class="mv s" onclick="defDo({tile:'homepos'})">Probar: ir a la posición base guardada</button>
  <small id="defmsg" class="ok"></small>
 </div>
-<div id="banner">🏠 MODO CASA ACTIVADO · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso</div>
+<div id="banner">🏠 ESTÁS EN CASA · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso</div>
 <header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
@@ -100,7 +101,7 @@ const FIELDS=[
  ['loading_delay_seconds','Segundos antes de mostrar «Conectando…»','number',null,'Vídeo'],
  ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
  ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
- ['auto_home','Modo casa automático al conectarse un móvil al wifi (solo lo activa; quitarlo es manual)','select',[['1','Sí'],['0','No']],'Avisos'],
+ ['auto_home','«¿Estoy en casa?» automático al conectarse un móvil al wifi (solo lo activa; quitarlo es manual)','select',[['1','Sí'],['0','No']],'Avisos'],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
  ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
 ];
@@ -141,11 +142,11 @@ async function save(){
  load();
 }
 async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
-const TILES=[['home','🏠','Modo casa'],['homecorner','⌖','Esquina (origen)'],['homepos','📍','Posición base'],['define','🧭','Definir base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
+const TILES=[['home','🏠','¿Estoy en casa?'],['homecorner','⌖','Esquina (origen)'],['homepos','📍','Posición base'],['define','🧭','Definir base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz']];
 let cam={ok:false,dps:{}};
 function tileState(id){const d=cam.dps,v=k=>d[k];
  switch(id){
-  case 'home':return [homeMode,homeMode?'Activado':'Desactivado'];
+  case 'home':return [homeMode,homeMode?'Sí':'No'];
   case 'privacy':return [!!v('105'),v('105')?'Activada':'Desactivada'];
   case 'tracking':return [!!v('161'),v('161')?'Activado':'Desactivado'];
   case 'sensitivity':{const n=+v('106');return [n>=1,['Baja','Media','Alta'][n]||'?']}
@@ -159,7 +160,7 @@ function tileState(id){const d=cam.dps,v=k=>d[k];
 function renderTiles(){
  document.body.classList.toggle('home',!!homeMode);
  $('tiles').innerHTML=TILES.map(([id,ic,t])=>{const [on,st]=tileState(id);const off=id!=='home'&&!cam.ok;
-  return `<div class="tile${on?' on':''}${off?' off':''}" onclick="tap('${id}')"><div class="i">${ic}</div><b>${t}</b><span>${off?'—':st}</span></div>`}).join('');
+  return `<div class="tile${id==='home'?' wide':''}${on?' on':''}${off?' off':''}" onclick="tap('${id}')"><div class="i">${ic}</div><b>${t}</b><span>${off?'—':st}</span></div>`}).join('');
  $('camnote').textContent=cam.ok?'':'La cámara no responde ahora mismo.';
 }
 async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}catch(e){cam={ok:false,dps:{}}} renderTiles();renderDefiner()}
