@@ -93,6 +93,13 @@ fun VideoArea(
             onBroken(true)
         }
     }
+    // Si en 8 s no hay imagen (ni error), se vuelve a abrir la conexión sola: así no hace falta cambiar de calidad
+    LaunchedEffect(state, retry, visible, limitHit) {
+        if (state == VideoState.Connecting && visible && !limitHit && !gaveUp && !privacy) {
+            delay(8_000)
+            if (state == VideoState.Connecting) state = VideoState.Failed("sin imagen")
+        }
+    }
     LaunchedEffect(state, retry) {
         if (gaveUp) return@LaunchedEffect
         if (state == VideoState.Playing) {

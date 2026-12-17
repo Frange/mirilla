@@ -4,13 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,114 +22,69 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>>?>> = listOf(
-    Triple("quiet_seconds", "Seg. entre avisos", null),
-    Triple("photo_delay_seconds", "Seg. antes de foto", null),
-    Triple("corner_pan_s", "Esquina: izq. s", null),
-    Triple("corner_tilt_s", "Esquina: arriba s", null),
-    Triple("home_right_ms", "Base: derecha ms", null),
-    Triple("home_down_ms", "Base: abajo ms", null),
-    Triple("remote_view_minutes", "Vídeo en apps sin wifi: min", null),
-    Triple("admin_view_minutes", "Vídeo en admin: min", null),
-    Triple("loading_delay_seconds", "Seg. antes de «Conectando»", null),
-    Triple("clip_seconds", "Seg. de vídeo (0 = no)", null),
-    Triple("keep_days", "Días que guarda fotos", null),
-    Triple("takeover_after_seconds", "Seg. antes de relevo", null),
-    Triple("auto_home", "¿En casa? auto al wifi", listOf("1" to "Sí", "0" to "No")),
-    Triple("snapshot_stream", "Foto", listOf("stream0" to "HD", "stream1" to "SD")),
-    Triple("clip_stream", "Vídeo", listOf("stream0" to "HD", "stream1" to "SD")),
-)
-
-/** Modo completo, en Ajustes: qué móviles reciben los avisos de los servidores de casa. */
+/** Los móviles de casa, en una sola lista: quién está en casa, cómo se conectó, y los avisos, el bloqueo y el alias de cada uno. */
 @Composable
-fun PhonesSection(alerts: Alerts) {
+fun PhoneList(alerts: Alerts) {
     val scope = rememberCoroutineScope()
     var phones by remember { mutableStateOf<List<Phone>?>(null) }
+    var renaming by remember { mutableStateOf<Phone?>(null) }
 
-    suspend fun load() {
-        phones = runCatching { alerts.phones() }.getOrDefault(emptyList())
-    }
-    LaunchedEffect(Unit) { load() }
+    suspend fun load() { phones = runCatching { alerts.phones() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { while (true) { load(); delay(10_000) } }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Móviles que reciben avisos", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Marca los móviles que deben recibir la notificación de movimiento. Un móvil nuevo aparece aquí al abrir la app en el wifi de casa.",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Text("Móviles", style = MaterialTheme.typography.titleMedium)
         when (val list = phones) {
-            null -> Text("Buscando los servidores de casa…")
-            else -> if (list.isEmpty()) Text("No hay ninguno: ¿estás en el wifi de casa y los servidores están encendidos?")
+            null -> Text("Buscando los servidores de casa…", style = MaterialTheme.typography.bodySmall)
+            else -> if (list.isEmpty()) Text("No hay ninguno: abre la app en el wifi de casa con los servidores encendidos.", style = MaterialTheme.typography.bodySmall)
             else list.forEach { phone ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(phone.enabled, onCheckedChange = { scope.launch { alerts.setEnabled(phone.id, it); load() } })
-                    Column(Modifier.weight(1f)) {
-                        Text(phone.name)
-                        if (phone.seen.isNotBlank()) Text("Visto: ${phone.seen}", style = MaterialTheme.typography.labelSmall)
-                    }
-                    TextButton(onClick = { scope.launch { alerts.forget(phone.id); load() } }) { Text("Olvidar") }
+                val status = when {
+                    phone.blocked -> "⛔ Bloqueado"
+                    phone.home -> "🏠 En casa"
+                    phone.how.startsWith("Túnel") && phone.now -> "🔒 Fuera de casa"
+                    else -> "⚪ Sin conexión"
                 }
-            }
-        }
-        var immich by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                immich = runCatching { alerts.immich() }.getOrNull()
-                kotlinx.coroutines.delay(5_000)
-            }
-        }
-        immich?.let { (photos, videos) ->
-            Text("Immich (solo con el modo casa desactivado)", style = MaterialTheme.typography.labelSmall)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Subir fotos", Modifier.weight(1f))
-                Switch(photos, { scope.launch { if (alerts.setImmich(false, it)) immich = it to videos } })
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Subir vídeos", Modifier.weight(1f))
-                Switch(videos, { scope.launch { if (alerts.setImmich(true, it)) immich = photos to it } })
-            }
-        }
-        var options by remember { mutableStateOf<Map<String, String>?>(null) }
-        var edits by remember { mutableStateOf(mapOf<String, String>()) }
-        var saved by remember { mutableStateOf("") }
-        LaunchedEffect(Unit) { options = runCatching { alerts.options() }.getOrNull() }
-        options?.let { current ->
-            Text("Parámetros de los servidores (los mismos que «Debug» en admin; se copian a los dos)", style = MaterialTheme.typography.labelSmall)
-            OPTION_FIELDS.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (key, label, choices) ->
-                        val value = edits[key] ?: current[key].orEmpty()
-                        if (choices == null) {
-                            OutlinedTextField(
-                                value, { edits = edits + (key to it.filter { ch -> ch.isDigit() }) }, Modifier.weight(1f),
-                                label = { Text(label, maxLines = 1) }, singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            )
-                        } else {
-                            OutlinedButton(
-                                onClick = { edits = edits + (key to (if (value == choices[0].first) choices[1].first else choices[0].first)) },
-                                modifier = Modifier.weight(1f),
-                            ) { Text("$label: ${choices.firstOrNull { it.first == value }?.second ?: "?"}", maxLines = 1) }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text((if (phone.kind == "desktop") "💻 " else "") + phone.alias.ifBlank { phone.name }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(status, style = MaterialTheme.typography.labelLarge)
+                        }
+                        Text(
+                            buildString {
+                                if (phone.alias.isNotBlank()) append(phone.name).append(" · ")
+                                append("#").append(phone.id.takeLast(4)).append(" · ")
+                                append(if (phone.last.isBlank()) "Sin conexiones registradas" else "Última conexión: ${phone.last} · ${phone.how}")
+                                if (phone.home && phone.ip.isNotBlank()) append(" · ").append(phone.ip)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (phone.kind == "desktop") Text("Ordenador: no recibe avisos ni cuenta como «en casa»", style = MaterialTheme.typography.bodySmall)
+                        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Avisos", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(phone.enabled && !phone.blocked, { on -> scope.launch { alerts.setEnabled(phone.id, on); load() } }, enabled = !phone.blocked)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { renaming = phone }) { Text("Alias") }
+                            TextButton(onClick = { scope.launch { alerts.setBlocked(phone.id, !phone.blocked); load() } }) { Text(if (phone.blocked) "Desbloquear" else "Bloquear") }
+                            TextButton(onClick = { scope.launch { alerts.forget(phone.id); load() } }) { Text("Eliminar") }
                         }
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = edits.isNotEmpty(), onClick = {
-                    scope.launch {
-                        val ok = alerts.setOptions(edits)
-                        saved = if (ok) "Guardado" else "No se pudo guardar"
-                        if (ok) { edits = emptyMap(); options = runCatching { alerts.options() }.getOrNull() }
-                    }
-                }) { Text("Guardar parámetros") }
-                Text(saved, style = MaterialTheme.typography.bodySmall)
-            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { scope.launch { load() } }) { Text("Actualizar") }
-            OutlinedButton(onClick = alerts.test) { Text("Probar aviso") }
-        }
+    }
+    renaming?.let { phone ->
+        var text by remember(phone.id) { mutableStateOf(phone.alias) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Alias de ${phone.name}") },
+            text = { OutlinedTextField(text, { text = it.take(30) }, singleLine = true, label = { Text("Alias (vacío = quitar)") }) },
+            confirmButton = { TextButton(onClick = { scope.launch { alerts.setAlias(phone.id, text.trim()); renaming = null; load() } }) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancelar") } },
+        )
     }
 }

@@ -97,6 +97,8 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         ptzDo = { tile, dir, ms -> AlertServers.ptzDo(tile, dir, ms) },
         testLeft = { AlertServers.testLeft() },
         setTest = { AlertServers.setTest(it) },
+        setAlias = { id, alias -> AlertServers.setAlias(id, alias) },
+        setBlocked = { id, blocked -> AlertServers.setBlocked(id, blocked) },
         setImmich = { videos, on -> AlertServers.setImmichUpload(videos, on) },
     )
 }

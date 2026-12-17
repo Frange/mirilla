@@ -18,6 +18,10 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
+        if (data["event"] == "presence") {
+            if (ConfigStore.fullMode) Notifier.simple(this, data["title"].orEmpty(), data["time"].orEmpty())
+            return
+        }
         val title = data["title"] ?: "Se ha detectado movimiento"
         val time = data["time"].orEmpty()
         val from = data["origin"].orEmpty()

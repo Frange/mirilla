@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
 fun main() = application {
+    ServerPreferred.wrap = { ServerControl(it) }  // los botones de la cámara pasan por los servidores de casa
     val state = rememberWindowState(width = 1200.dp, height = 760.dp)
     var before by remember { mutableStateOf<WindowPlacement?>(null) }
     LaunchedEffect(DesktopFullscreen.active) {

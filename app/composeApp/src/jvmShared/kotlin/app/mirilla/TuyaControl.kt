@@ -30,8 +30,13 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+/** En el escritorio, los botones pasan por los servidores de casa (como en la página admin); aquí se enchufa ese control. */
+object ServerPreferred {
+    @Volatile var wrap: ((CameraControl) -> CameraControl)? = null
+}
+
 actual fun createCameraControl(host: String, deviceId: String, localKey: String): CameraControl =
-    TuyaControl(host, deviceId, localKey)
+    TuyaControl(host, deviceId, localKey).let { ServerPreferred.wrap?.invoke(it) ?: it }
 
 private const val IDLE_CLOSE_MS = 5_000L
 private const val SESSION_START = 3

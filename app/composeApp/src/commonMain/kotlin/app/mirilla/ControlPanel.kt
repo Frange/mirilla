@@ -238,25 +238,28 @@ private fun TileButton(tile: Tile, big: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val content = if (tile.active) colors.onPrimary else colors.onSurface
     if (big) {
-        // Modo básico: letra grande, título y estado en claro («Activado» / «Desactivado»)
+        // Modo básico: letra grande, título y estado en claro («Activado» / «Desactivado»); se adapta al ancho para no partir las palabras
         val title = tile.label.substringBefore(": ")
         val state = when {
             ": " in tile.label -> tile.label.substringAfter(": ").replaceFirstChar { it.uppercase() }
             title == "Sirena" -> if (tile.active) "Sonando" else "Probar"
             else -> if (tile.active) "Activado" else "Desactivado"
         }
-        Column(
-            modifier.clip(RoundedCornerShape(20.dp))
-                .background(if (tile.active) colors.primary else colors.surfaceVariant)
-                .clickable(onClick = tile.onClick)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(tile.icon, contentDescription = null, Modifier.size(32.dp), tint = content)
-            Spacer(Modifier.height(2.dp))
-            Text(title, color = content, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            Text(state, color = content.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
+        BoxWithConstraints(modifier) {
+            val titleSize = (maxWidth.value / 8f).coerceIn(10f, 16f)
+            Column(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
+                    .background(if (tile.active) colors.primary else colors.surfaceVariant)
+                    .clickable(onClick = tile.onClick)
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(tile.icon, contentDescription = null, Modifier.size(if (titleSize < 14f) 26.dp else 32.dp), tint = content)
+                Spacer(Modifier.height(2.dp))
+                Text(title, color = content, fontSize = titleSize.sp, lineHeight = (titleSize + 3).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                Text(state, color = content.copy(alpha = 0.8f), fontSize = (titleSize - 2).sp, lineHeight = (titleSize).sp, textAlign = TextAlign.Center, maxLines = 1)
+            }
         }
         return
     }

@@ -86,7 +86,11 @@ internal object AlertServers {
             (0 until array.length()).map { array.getJSONObject(it) }
         }
         all.distinctBy { it.getString("id") }.map {
-            Phone(it.getString("id"), it.optString("name", "Móvil"), it.optBoolean("enabled", true), it.optString("seen"))
+            Phone(
+                it.getString("id"), it.optString("name", "Móvil"), it.optBoolean("enabled", true), it.optString("seen"),
+                alias = it.optString("alias"), blocked = it.optBoolean("blocked"), home = it.optBoolean("home"), how = it.optString("how"),
+                last = it.optString("when"), ip = it.optString("ip"), now = it.optBoolean("now"), debug = it.optBoolean("debug"), kind = it.optString("kind"),
+            )
         }
     }
 
@@ -113,7 +117,7 @@ internal object AlertServers {
     }
 
     /** Parámetros que se copian entre los servidores y que se pueden cambiar desde el modo debug. */
-    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
+    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_minutes", "photo_burst", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
 
     suspend fun options(): Map<String, String>? = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/admin/data") }?.let { text ->
@@ -165,7 +169,7 @@ internal object AlertServers {
     @Volatile private var myId: String? = null
 
     private suspend fun health(): JSONObject? = withContext(Dispatchers.IO) {
-        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/health" + (myId?.let { id -> "?id=$id" } ?: "")) }?.let { runCatching { JSONObject(it) }.getOrNull() }
+        (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/health" + (myId?.let { id -> "?id=$id" + (if (ConfigStore.fullMode) "&dbg=1" else "&dbg=0") } ?: "")) }?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     /** Modo casa de los servidores (null si no responde ninguno). */
@@ -188,6 +192,14 @@ internal object AlertServers {
     }
 
     suspend fun setHomeMode(on: Boolean): Boolean = setting("home_mode", on)
+
+    suspend fun setAlias(id: String, alias: String) = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).forEach { post("$it/phones", JSONObject().put("id", id).put("alias", alias).toString()) }
+    }
+
+    suspend fun setBlocked(id: String, blocked: Boolean) = withContext(Dispatchers.IO) {
+        (known().ifEmpty { discover() }).forEach { post("$it/phones", JSONObject().put("id", id).put("blocked", blocked).toString()) }
+    }
 
     suspend fun testLeft(): Int? = health()?.optInt("test_left", 0)
 

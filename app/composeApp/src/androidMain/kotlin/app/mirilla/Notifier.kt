@@ -39,6 +39,15 @@ internal object Notifier {
         manager.notify(ALERT_ID, build(context, title, times, from, picture, saved, preview))
     }
 
+    /** Aviso corto sin foto (quién se ha conectado, para los móviles con depuración). */
+    fun simple(context: Context, title: String, text: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("presencia", "Quién se conecta (depuración)", NotificationManager.IMPORTANCE_DEFAULT))
+        val notification = Notification.Builder(context, "presencia").setSmallIcon(R.drawable.ic_aviso).setContentTitle(title).setContentText(text)
+            .setContentIntent(openApp(context)).setAutoCancel(true).build()
+        manager.notify(1000 + (System.currentTimeMillis() % 1000).toInt(), notification)
+    }
+
     private fun openApp(context: Context) = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE,
     )

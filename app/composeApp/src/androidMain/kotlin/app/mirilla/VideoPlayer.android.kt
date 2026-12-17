@@ -19,7 +19,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
-import androidx.media3.ui.PlayerView
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -40,16 +39,22 @@ actual fun VideoPlayer(
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(800, 2_500, 250, 500)
             .build()
-        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
+        // Si el descodificador por hardware falla (imagen verde, errores raros), se prueba con otro
+        val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderers).setLoadControl(loadControl).build().apply {
             // RTP sobre TCP: más fiable por wifi que UDP
             val source = RtspMediaSource.Factory()
                 .setForceUseRtpTcp(true)
                 .createMediaSource(MediaItem.fromUri(config.rtspUrl(quality, withCredentials = true)))
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) currentOnState(VideoState.Playing)
+                    // «Reproduciendo» solo cuando ya hay una imagen en pantalla (ver onRenderedFirstFrame)
                     if (playbackState == Player.STATE_ENDED) currentOnState(VideoState.Failed("vídeo cortado"))
                     if (playbackState == Player.STATE_BUFFERING) currentOnState(VideoState.Connecting)
+                }
+
+                override fun onRenderedFirstFrame() {
+                    currentOnState(VideoState.Playing)
                 }
 
                 override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -79,6 +84,7 @@ actual fun VideoPlayer(
     DisposableEffect(player) { onDispose { player.release() } }
     AndroidView(
         modifier = modifier,
-        factory = { PlayerView(it).apply { useController = false; this.player = player } },
+        // TextureView en vez de la superficie normal: evita la pantalla verde de algunos móviles al cambiar de calidad
+        factory = { android.view.TextureView(it).also { view -> player.setVideoTextureView(view) } },
     )
 }

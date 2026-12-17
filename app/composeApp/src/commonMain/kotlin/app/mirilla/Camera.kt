@@ -113,6 +113,10 @@ object ConfigStore {
         set(value) = settings.putInt("cornerTilt", value)
 
     /** Minutos de vídeo seguidos permitidos fuera de casa (0 = sin límite); lo fija el servidor. */
+    /** Identificador de esta app de escritorio ante los servidores (se crea una vez). */
+    var desktopToken: String
+        get() = settings.getString("desktopToken", "")
+        set(value) = settings.putString("desktopToken", value)
     var loadingDelay: Int
         get() = settings.getInt("loadingDelay", 5)
         set(value) = settings.putInt("loadingDelay", value)

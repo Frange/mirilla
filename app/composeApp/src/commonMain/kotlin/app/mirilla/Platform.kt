@@ -17,7 +17,12 @@ expect suspend fun downloadFromServer(server: String): ByteArray
 expect fun Fullscreen(active: Boolean, onExit: () -> Unit)
 
 /** Avisos de movimiento con la app cerrada: siempre activos; esto solo sirve para el modo depuración. */
-class Phone(val id: String, val name: String, val enabled: Boolean, val seen: String)
+class Phone(
+    val id: String, val name: String, val enabled: Boolean, val seen: String,
+    val alias: String = "", val blocked: Boolean = false, val home: Boolean = false,
+    /** Cómo se conectó la última vez ("Wifi de casa", "Túnel · PC"…) y cuándo ("hoy 13:20"). */
+    val how: String = "", val last: String = "", val ip: String = "", val now: Boolean = false, val debug: Boolean = false, val kind: String = "",
+)
 
 class Alerts(
     val test: () -> Unit,
@@ -42,6 +47,8 @@ class Alerts(
     /** Modo prueba: segundos que le quedan (0 = apagado; null si no responde ningún servidor) y activarlo (30 min) o apagarlo. */
     val testLeft: suspend () -> Int? = { null },
     val setTest: suspend (Boolean) -> Boolean = { false },
+    val setAlias: suspend (String, String) -> Unit = { _, _ -> },
+    val setBlocked: suspend (String, Boolean) -> Unit = { _, _ -> },
 )
 
 /** [right]/[down]: milisegundos desde la esquina, o null si el servidor no sabe dónde está la cámara. */

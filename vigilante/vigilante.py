@@ -34,7 +34,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.21.0"
+VERSION = "1.23.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -64,6 +64,9 @@ EDITABLE = {
 
 
 KEEP_EVENTS = 6  # the admin page shows (and the server remembers) the last alerts
+
+# Data points the desktop apps may write through the server (what the app's buttons and drag-to-move use)
+WRITABLE_DPS = {101, 105, 106, 107, 108, 116, 119, 134, 139, 140, 150, 159, 160, 161, 170}
 
 # Switches the admin page may flip on the camera: tile -> (data point, kind). Nothing else can be written.
 CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivity": (106, "cycle3"), "sound": (139, "bool"),
@@ -141,7 +144,7 @@ def load_config(path):
     cfg.setdefault("home_mode", 0)
     cfg.setdefault("photo_burst", 3)  # photos taken one second apart; only the sharpest is kept, sent and uploaded (1 = just one)
     cfg.setdefault("auto_home", 1)  # alerts follow presence: any phone at home -> Home mode ON, nobody at home -> OFF
-    cfg.setdefault("away_minutes", 10)  # minutes without any sign of a phone before it counts as away
+    cfg.setdefault("away_minutes", 5)  # minutes without any sign of a phone before it counts as away
     cfg.setdefault("test_until", 0)  # test mode (alerts forced ON) until this epoch second
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
     cfg.setdefault("corner_tilt_s", 5)
@@ -179,7 +182,7 @@ class Tokens:
     def ident(token):
         return hashlib.sha1(token.encode()).hexdigest()[:12]
 
-    def add(self, token, name="Phone", app=""):
+    def add(self, token, name="Phone", app="", kind=""):
         with self.lock:
             entry = self.items.get(token)
             if entry is None or entry.get("deleted"):
@@ -187,6 +190,8 @@ class Tokens:
             entry["name"] = name or entry["name"]
             if app:
                 entry["app"] = app
+            if kind:
+                entry["kind"] = kind  # "desktop" for the Mac / Windows apps: listed, but they get no pushes and do not count as someone at home
             entry["seen"] = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
             self._save()
 
@@ -199,12 +204,34 @@ class Tokens:
     def all(self):
         """Tokens of the phones that may receive alerts."""
         with self.lock:
-            return [t for t, e in self.items.items() if e.get("enabled", True) and not e.get("deleted")]
+            return [t for t, e in self.items.items() if e.get("enabled", True) and not e.get("deleted") and not e.get("blocked") and e.get("kind") != "desktop"]
 
     def listing(self):
         with self.lock:
-            return [{"id": self.ident(t), "name": e.get("name", "Phone"), "enabled": e.get("enabled", True), "seen": e.get("seen", ""), "app": e.get("app", "")}
+            return [{"id": self.ident(t), "name": e.get("name", "Phone"), "alias": e.get("alias", ""), "enabled": e.get("enabled", True), "blocked": bool(e.get("blocked")),
+                     "debug": bool(e.get("debug")), "kind": e.get("kind", ""), "seen": e.get("seen", ""), "app": e.get("app", "")}
                     for t, e in self.items.items() if not e.get("deleted")]
+
+    def set_field(self, ident, key, value, stamp=True):
+        with self.lock:
+            for t, e in self.items.items():
+                if self.ident(t) == ident and e.get(key) != value:
+                    e[key] = value
+                    if stamp:
+                        e["changed"] = time.time()
+            self._save()
+
+    def get_field(self, ident, key, default=None):
+        with self.lock:
+            return next((e.get(key, default) for t, e in self.items.items() if self.ident(t) == ident), default)
+
+    def debug_tokens(self):
+        with self.lock:
+            return [t for t, e in self.items.items() if e.get("debug") and e.get("enabled", True) and not e.get("deleted") and not e.get("blocked") and e.get("kind") != "desktop"]
+
+    def blocked_names(self):
+        with self.lock:
+            return {e.get("name") for e in self.items.values() if e.get("blocked") and not e.get("deleted")}
 
     def set_enabled(self, ident, enabled):
         with self.lock:
@@ -234,7 +261,7 @@ class Tokens:
                     continue
                 mine = self.items.get(token)
                 if mine is None or float(entry.get("changed", 0)) > float(mine.get("changed", 0)):
-                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted", "app") if k in entry}
+                    self.items[token] = {k: entry[k] for k in ("name", "enabled", "seen", "changed", "deleted", "app", "alias", "blocked", "debug", "kind") if k in entry}
                     changed = True
             if changed:
                 self._save()
@@ -390,6 +417,17 @@ class Wg:
                     p["deleted"] = True
             self._save()
 
+    def revoke_name(self, name):
+        with self.lock:
+            for p in self.peers:
+                if p.get("name") == name and not p.get("deleted"):
+                    try:
+                        self._wg("set", self.interface, "peer", p["pub"], "remove")
+                    except RuntimeError as e:
+                        log.warning("Could not remove a peer: %s", e)
+                    p["deleted"] = True
+            self._save()
+
     def listing(self):
         try:
             shakes = {}
@@ -434,9 +472,13 @@ class Vigilante:
         self.origins = {}
         self.phone_ips = {}   # phone id -> last LAN address it was seen at (kept in data/presence.json)
         self.last_home = {}   # phone id -> last time it showed a sign of life at home (app call or ping)
+        self.conn = {}        # phone id -> {"t": last time it talked to a server, "how": "Wifi de casa" | "Túnel · server"}
+        self.pstate = {}      # phone id -> "home" | "tunnel" | "away" (to notice changes)
+        self._presence_saved = 0
         self.presence_file = HERE / "data" / "presence.json"
         try:
-            self.phone_ips = json.loads(self.presence_file.read_text(encoding="utf-8"))
+            saved = json.loads(self.presence_file.read_text(encoding="utf-8"))
+            self.phone_ips, self.conn, self.last_home = saved.get("ips", {}), saved.get("conn", {}), saved.get("home", {})
         except Exception:
             pass
         self.home_busy = 0
@@ -640,14 +682,26 @@ class Vigilante:
             time.sleep(5)
 
     # ---- presence: alerts follow who is at home ------------------------------------------------
+    def _save_presence(self):
+        try:
+            self.presence_file.parent.mkdir(parents=True, exist_ok=True)
+            self.presence_file.write_text(json.dumps({"ips": self.phone_ips, "conn": self.conn, "home": self.last_home}), encoding="utf-8")
+            self._presence_saved = time.time()
+        except Exception as e:
+            log.warning("Could not save the presence data: %s", e)
+
     def remember_ip(self, who, ip):
         if self.phone_ips.get(who) != ip:
             self.phone_ips[who] = ip
-            try:
-                self.presence_file.parent.mkdir(parents=True, exist_ok=True)
-                self.presence_file.write_text(json.dumps(self.phone_ips), encoding="utf-8")
-            except Exception as e:
-                log.warning("Could not save the phone addresses: %s", e)
+            self._save_presence()
+
+    def note_conn(self, who, how, t=None):
+        """Remembers how and when a phone was last seen (by an app call or a ping)."""
+        t = t or time.time()
+        old = self.conn.get(who)
+        self.conn[who] = {"t": t, "how": how}
+        if old is None or old.get("how") != how or t - self._presence_saved > 60:
+            self._save_presence()
 
     @staticmethod
     def ping(ip):
@@ -670,24 +724,75 @@ class Vigilante:
     def test_left(self):
         return max(0, int(float(self.cfg.get("test_until", 0)) - time.time()))
 
+    def is_home(self, i, now=None):
+        """A phone is at home while it showed a sign of life at home lately and was not seen outside more recently."""
+        now = now or time.time()
+        t = self.last_home.get(i, 0)
+        if now - t >= float(self.cfg.get("away_minutes", 5)) * 60:
+            return False
+        c = self.conn.get(i)
+        return not (c and not str(c.get("how", "")).startswith("Wifi") and float(c.get("t", 0)) > t)
+
+    def phone_rows(self):
+        now = time.time()
+        rows = []
+        for p in self.tokens.listing():
+            i = p["id"]
+            c = self.conn.get(i) or {}
+            seen = self.origins.get(i)
+            home = i in self.phone_ips and self.is_home(i, now)
+            t = float(c.get("t", 0))
+            when = "" if not t else (datetime.datetime.fromtimestamp(t).strftime("hoy %H:%M") if datetime.date.fromtimestamp(t) == datetime.date.today() else datetime.datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
+            rows.append(dict(p, home=home, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
+                             now=bool((seen and now - seen[1] < 120) or (home and now - self.last_home.get(i, 0) < 90))))
+        return rows
+
+    def push_debug(self, title, body):
+        """A short notice for the phones with debug on: who connected, how and when."""
+        now = datetime.datetime.now().astimezone()
+        data = {"event": "presence", "title": title, "date": now.strftime("%d/%m/%Y"), "time": body, "server": self.cfg["public_url"], "origin": self.cfg["name"]}
+        for token in self.tokens.debug_tokens():
+            try:
+                self.fcm.send(token, data)
+            except Exception as e:
+                log.warning("Could not notify a debug phone: %s", e)
+
+    def scan_once(self):
+        """Both servers ping every known phone address and keep the freshest sign of life (they share it)."""
+        now = time.time()
+        for i, ip in dict(self.phone_ips).items():
+            seen = self.origins.get(i)
+            if seen and seen[0] == ip and now - seen[1] < 90:
+                self.last_home[i] = now
+            elif self.ping(ip):
+                self.last_home[i] = now
+                self.note_conn(i, "Wifi de casa", now)
+
     def presence_once(self, first=False):
         """Home mode (no alerts) while any phone is at home; alerts on when nobody is. Test mode forces alerts on."""
         if not self.cfg.get("auto_home") or not self.active.is_set():
             return
         now = time.time()
-        enabled = {p["id"] for p in self.tokens.listing() if p["enabled"]}
-        known = {i: ip for i, ip in self.phone_ips.items() if i in enabled}
+        rows = [p for p in self.tokens.listing() if p["id"] in self.phone_ips]
+        counted = [p["id"] for p in rows if p["enabled"] and not p["blocked"] and p["kind"] != "desktop"]  # computers do not count as someone at home
         if first and self.cfg.get("home_mode"):
-            for i in known:
+            for i in counted:
                 self.last_home.setdefault(i, now)  # after a restart, trust the current state for a while
-        for i, ip in known.items():
-            seen = self.origins.get(i)
-            if (seen and seen[0] == ip and now - seen[1] < 90) or self.ping(ip):
-                self.last_home[i] = now
-        away = float(self.cfg.get("away_minutes", 10)) * 60
-        present = [i for i in known if now - self.last_home.get(i, 0) < away]
+        # who is where: notices for the phones with debug on
+        for p in rows:
+            i = p["id"]
+            c = self.conn.get(i) or {}
+            state = "home" if self.is_home(i, now) else ("tunnel" if str(c.get("how", "")).startswith("Túnel") and now - float(c.get("t", 0)) < 180 else "away")
+            prev = self.pstate.get(i)
+            self.pstate[i] = state
+            if prev is None or prev == state or (prev == "tunnel" and state == "away"):
+                continue
+            what = "ha llegado a casa" if state == "home" else ("ha salido de casa" if prev == "home" else "se ha conectado por túnel")
+            self.push_debug(f"{p['alias'] or p['name']} {what}", f"{datetime.datetime.now().strftime('%H:%M')} · {c.get('how', '')}")
+            log.info("%s %s", p["alias"] or p["name"], what)
+        present = [i for i in counted if self.is_home(i, now)]
         test = self.test_left() > 0
-        if not known and not test:
+        if not counted and not test:
             return  # nothing to decide with
         want = 0 if test else int(bool(present))
         if want != int(self.cfg.get("home_mode", 0)):
@@ -701,11 +806,12 @@ class Vigilante:
         first = True
         while True:
             try:
+                self.scan_once()
                 self.presence_once(first)
             except Exception as e:
                 log.warning("Presence check failed: %s", e)
             first = False
-            time.sleep(30)
+            time.sleep(20)
 
     # ---- where each phone connects from (home Wi-Fi or one of the tunnels) ----------------------
     def net_view(self):
@@ -867,7 +973,7 @@ class Vigilante:
 
     # ---- keeping both servers the same -----------------------------------------------------------
     def sync_payload(self):
-        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips}
+        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips, "conn": self.conn, "home": self.last_home}
 
     def merge_from_peer(self, body):
         """Adopts the newer of the two versions of the shared settings, and the newest data of each phone."""
@@ -882,6 +988,12 @@ class Vigilante:
             for who, ip in (body.get("ips") or {}).items():
                 if who not in self.phone_ips and len(str(who)) <= 20:
                     self.remember_ip(who, str(ip))
+            for who, c in (body.get("conn") or {}).items():
+                if len(str(who)) <= 20 and isinstance(c, dict) and float(c.get("t", 0)) > float((self.conn.get(who) or {}).get("t", 0)):
+                    self.conn[who] = {"t": float(c["t"]), "how": str(c.get("how", ""))[:40]}
+            for who, t in (body.get("home") or {}).items():
+                if len(str(who)) <= 20 and float(t) > self.last_home.get(who, 0):
+                    self.last_home[who] = float(t)
             if self.tokens.merge(body.get("phones", [])):
                 log.info("Phone list updated from the other server")
         except Exception as e:
@@ -1024,14 +1136,21 @@ def make_handler(app):
                 who = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("id", [""])[0]
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
+                    if app.tokens.get_field(who, "blocked"):
+                        return self.send_error(403)
                     if app.net_view()["origins"].get(who, {}).get("lan"):
                         app.remember_ip(who, self.client_address[0])
                         app.last_home[who] = time.time()
+                        app.note_conn(who, "Wifi de casa")
+                    else:
+                        app.note_conn(who, "Túnel · " + app.cfg["name"])
+                    debug = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("dbg", [""])[0] == "1"
+                    app.tokens.set_field(who, "debug", debug, stamp=False)
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
                                                                   "home_mode": int(app.cfg.get("home_mode", 0)), "test_left": app.test_left(), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
-                return self.reply(200, json.dumps(app.tokens.listing()).encode())
+                return self.reply(200, json.dumps(app.phone_rows()).encode())
             if self.path == "/":
                 self.send_response(302)
                 self.send_header("Location", "/admin")
@@ -1059,10 +1178,10 @@ def make_handler(app):
                 status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
                           "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint(),
                           "test_left": app.test_left(), "home_mode": int(app.cfg.get("home_mode", 0)),
-                          "at_home": [p["name"] for p in app.tokens.listing() if p["id"] in app.last_home and time.time() - app.last_home[p["id"]] < float(app.cfg.get("away_minutes", 10)) * 60]}
+                          "at_home": [p["alias"] or p["name"] for p in app.phone_rows() if p["home"] and p["kind"] != "desktop"]}
                 events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-KEEP_EVENTS:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
-                                                   "phones": app.tokens.listing(), "net": app.net_all()}).encode())
+                                                   "phones": app.phone_rows(), "net": app.net_all()}).encode())
             if self.path == "/events":
                 return self.reply(200, json.dumps(app.recent).encode())
             if self.path.startswith("/photo/"):
@@ -1080,7 +1199,7 @@ def make_handler(app):
                 if not (20 < len(token) < 400):
                     return self.send_error(400)
                 if self.path == "/register":
-                    app.tokens.add(token, str(body.get("name", "Phone"))[:60], str(body.get("app", ""))[:20])
+                    app.tokens.add(token, str(body.get("name", "Phone"))[:60], str(body.get("app", ""))[:20], "desktop" if body.get("kind") == "desktop" else "")
                     threading.Thread(target=app.sync_once, daemon=True).start()
                 else:
                     app.tokens.remove(token)
@@ -1123,6 +1242,8 @@ def make_handler(app):
                 if not self.client_address[0].startswith(lan):
                     return self.send_error(403)
                 body = self.json_body()
+                if str(body.get("name", "")) in app.tokens.blocked_names():
+                    return self.send_error(403)
                 try:
                     return self.reply(200, json.dumps(app.wg.register(str(body.get("name", "")), str(body.get("pub", "")))).encode())
                 except ValueError as e:
@@ -1133,7 +1254,14 @@ def make_handler(app):
             if self.path == "/admin/camera":
                 try:
                     body = self.json_body()
-                    if body.get("tile") == "nudge":
+                    if "dp" in body:  # the desktop apps write a data point directly (only the ones the app uses)
+                        dp, value = int(body["dp"]), body.get("value")
+                        if dp not in WRITABLE_DPS or not isinstance(value, (bool, int, str)):
+                            return self.send_error(400)
+                        with app.camera_lock:
+                            app.camera_dev()[0].set_value(dp, value)
+                            app.camera_cache = (0, app.camera_cache[1], True)
+                    elif body.get("tile") == "nudge":
                         app.camera_nudge(str(body.get("dir", "")), int(body.get("ms", 0)))
                     elif body.get("tile") == "savehome":
                         if not app.camera_save_home():
@@ -1179,7 +1307,18 @@ def make_handler(app):
                 if body.get("delete"):
                     app.tokens.forget(ident)
                 else:
-                    app.tokens.set_enabled(ident, bool(body.get("enabled", True)))
+                    if "enabled" in body:
+                        app.tokens.set_enabled(ident, bool(body["enabled"]))
+                    if "alias" in body:
+                        app.tokens.set_field(ident, "alias", str(body["alias"]).strip()[:30])
+                    if "blocked" in body:
+                        blocked = bool(body["blocked"])
+                        app.tokens.set_field(ident, "blocked", blocked)
+                        if blocked:
+                            app.tokens.set_enabled(ident, False)
+                            name = app.tokens.get_field(ident, "name")
+                            if app.wg and name:
+                                app.wg.revoke_name(name)
                 threading.Thread(target=app.sync_once, daemon=True).start()  # the other server learns it right away
                 return self.reply(200, b"{}")
             if self.path == "/test":
