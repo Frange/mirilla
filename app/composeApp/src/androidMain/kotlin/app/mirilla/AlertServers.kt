@@ -101,7 +101,7 @@ internal object AlertServers {
 
     /** Pide el acceso remoto (túnel) a todos los servidores de casa que lo ofrecen; devuelve la respuesta (JSON) de cada uno. */
     suspend fun requestTunnels(publicKey: String): List<String> = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("pub", publicKey).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").toString()
+        val body = JSONObject().put("pub", publicKey).put("name", "${Build.MANUFACTURER} ${Build.MODEL}").put("id", myId.orEmpty()).toString()
         (known().ifEmpty { discover() }).mapNotNull { base ->
             runCatching {
                 val connection = open("$base/wg/register", "POST")
@@ -117,7 +117,7 @@ internal object AlertServers {
     }
 
     /** Parámetros que se copian entre los servidores y que se pueden cambiar desde el modo debug. */
-    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_minutes", "photo_burst", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
+    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "photo_burst", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
 
     suspend fun options(): Map<String, String>? = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/admin/data") }?.let { text ->

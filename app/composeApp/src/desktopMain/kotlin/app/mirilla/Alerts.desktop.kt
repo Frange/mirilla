@@ -32,7 +32,7 @@ import java.net.URL
 internal object ServerLink {
     private val SHARED_OPTIONS = listOf(
         "quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes",
-        "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_minutes", "photo_burst", "clip_seconds", "keep_days",
+        "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "photo_burst", "clip_seconds", "keep_days",
         "takeover_after_seconds", "snapshot_stream", "clip_stream",
     )
 

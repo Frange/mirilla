@@ -38,7 +38,7 @@ private val YES_NO = listOf("1" to "Sí", "0" to "No")
 private val QUALITY = listOf("stream0" to "HD", "stream1" to "SD")
 private val FIELDS = listOf(
     Field("auto_home", "Avisos según haya móviles en casa", "Avisos", YES_NO),
-    Field("away_minutes", "Minutos sin señal para dar un móvil por fuera", "Avisos"),
+    Field("away_seconds", "Segundos sin señal para dar un móvil por fuera", "Avisos"),
     Field("quiet_seconds", "Segundos mínimos entre dos avisos", "Avisos"),
     Field("photo_delay_seconds", "Segundos de espera antes de la foto", "Avisos"),
     Field("photo_burst", "Fotos seguidas por aviso (se queda la más nítida)", "Avisos"),

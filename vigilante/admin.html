@@ -89,7 +89,7 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home','away_minutes','photo_burst'];
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home','away_seconds','photo_burst'];
 let homeMode=0,rev='',adminMin=5,loadDelay=5,testLeft=0,atHome=[];
 const FIELDS=[
  ['name','Nombre de este servidor','text',null,'Servidor'],
@@ -108,7 +108,7 @@ const FIELDS=[
  ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
  ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
  ['auto_home','Avisos automáticos según haya móviles en casa','select',[['1','Sí'],['0','No']],'Avisos'],
- ['away_minutes','Minutos sin señal del móvil para darlo por fuera','number',null,'Avisos'],
+ ['away_seconds','Segundos sin señal del móvil para darlo por fuera','number',null,'Avisos'],
  ['photo_burst','Fotos seguidas por aviso (se queda la más nítida; 1 = una)','number',null,'Avisos'],
  ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
  ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
@@ -139,12 +139,14 @@ async function load(){
   const ago=t=>{if(!t)return '—';const dt=new Date(t*1000),n=new Date(),hm=dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});return dt.toDateString()===n.toDateString()?'hoy '+hm:dt.toLocaleDateString([], {day:'2-digit',month:'2-digit'})+' '+hm};
   let chip,line;
   if(p.blocked){chip='<span class="chip bad">⛔ Bloqueado</span>';line='Sin acceso: no recibe avisos ni puede usar el túnel'}
+  else if(p.home&&p.silent>30){chip='<span class="chip ok">🏠 En casa (¿?)</span>';line='Sin respuesta desde hace '+p.silent+' s · si no vuelve, se da por fuera en '+p.left+' s'}
   else if(p.home){chip='<span class="chip ok">🏠 En casa</span>';line=(lan?'Conectado ahora':'Última señal '+ago(p.t))+' · Wifi de casa'+(p.ip?' · '+esc(p.ip):'')}
   else if(tun){chip='<span class="chip tun">🔒 Fuera de casa</span>';line='Conectado ahora · '+esc(tun.t)}
   else {chip='<span class="chip off">⚪ Sin conexión</span>';line=p.t?'Última conexión: '+ago(p.t)+' · '+esc(p.how):'Sin conexiones registradas'}
   const label=(p.kind==='desktop'?'💻 ':'')+esc(p.alias||p.name);
   return `<div class="ph${p.blocked?' blk':''}"><div class="top"><b onclick="alias('${p.id}','${esc(p.alias||'').replace(/'/g,'')}')" title="Pulsa para poner un alias">${label} ✎</b>${chip}</div>
-   <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)} · ${p.app?'app '+esc(p.app)+' · ':''}${p.debug?'debug · ':''}${line}</small>
+   <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)}${p.app?' · app '+esc(p.app):''}${p.debug?' · debug':''}</small>
+   <small>${line}</small>
    <div class="acts">${p.kind==='desktop'?'<small>Ordenador: no recibe avisos ni cuenta como «en casa»</small>':`<label><input type="checkbox" ${p.enabled&&!p.blocked?'checked':''} ${p.blocked?'disabled':''} onchange="phone('${p.id}',this.checked)"> Recibe avisos</label>`}
    <button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
  $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,6).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';

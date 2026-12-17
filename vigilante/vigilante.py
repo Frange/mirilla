@@ -16,6 +16,8 @@ import hmac
 import json
 import logging
 import os
+import re
+import socket
 import secrets
 import shutil
 import subprocess
@@ -34,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.23.1"
+VERSION = "1.24.2"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -55,7 +57,7 @@ EDITABLE = {
     "admin_view_minutes": ("int", 0, 120),
     "loading_delay_seconds": ("int", 0, 60),
     "auto_home": ("int", 0, 1),
-    "away_minutes": ("int", 1, 240),
+    "away_seconds": ("int", 10, 3600),
     "test_until": ("int", 0, 4102444800),
     "photo_burst": ("int", 1, 6),
     "immich_photos": ("int", 0, 1),
@@ -74,7 +76,18 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "night": (108, "cycle3"), "motion": (134, "bool"), "people": (170, "bool"), "record": (150, "bool"), "indicator": (101, "bool"), "wdr": (107, "bool")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_minutes", "test_until", "photo_burst", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "test_until", "photo_burst", "immich_photos", "immich_videos")
+
+
+_SAVE_LOCK = threading.Lock()
+
+
+def write_atomic(path, text):
+    """Writes through a temporary file and renames it: two threads (or a crash) can never leave a half-written file."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def save_options(cfg):
@@ -82,9 +95,10 @@ def save_options(cfg):
     path = Path(cfg["_settings_path"])
     data = {k: cfg[k] for k in EDITABLE if k in cfg}
     data["_updated"] = cfg.get("_updated", 0)
-    if path.exists():
-        shutil.copyfile(path, str(path) + ".bak")
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    with _SAVE_LOCK:
+        if path.exists():
+            shutil.copyfile(path, str(path) + ".bak")
+        write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def validate_settings(data):
@@ -144,7 +158,7 @@ def load_config(path):
     cfg.setdefault("home_mode", 0)
     cfg.setdefault("photo_burst", 3)  # photos taken one second apart; only the sharpest is kept, sent and uploaded (1 = just one)
     cfg.setdefault("auto_home", 1)  # alerts follow presence: any phone at home -> Home mode ON, nobody at home -> OFF
-    cfg.setdefault("away_minutes", 5)  # minutes without any sign of a phone before it counts as away
+    cfg.setdefault("away_seconds", 40)  # seconds without any sign of a phone (ping or app) before it counts as away
     cfg.setdefault("test_until", 0)  # test mode (alerts forced ON) until this epoch second
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
     cfg.setdefault("corner_tilt_s", 5)
@@ -176,7 +190,7 @@ class Tokens:
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.items))
+        write_atomic(self.path, json.dumps(self.items))
 
     @staticmethod
     def ident(token):
@@ -385,7 +399,7 @@ class Wg:
             subprocess.run([c.get("docker", "docker"), "exec", c.get("container", "wireguard"), "ip", "route", "replace",
                             peer["ip"] + "/32", "dev", self.interface], capture_output=True, text=True, timeout=20)
 
-    def register(self, name, pub):
+    def register(self, name, pub, phone=""):
         """Adds (or finds) the peer of an app. Returns the configuration the app needs, or raises ValueError."""
         if not self.valid_key(pub):
             raise ValueError("bad key")
@@ -401,6 +415,8 @@ class Wg:
                 peer = {"pub": pub, "ip": f"{prefix}.{host}", "created": time.time()}
                 self.peers.append(peer)
             peer.update(name=str(name)[:40] or "Phone", deleted=False)
+            if phone:
+                peer["phone"] = str(phone)[:20]  # which phone this tunnel belongs to (two phones can share a model name)
             self._apply(peer)
             self._save()
         return {"endpoint": f"{self.cfg['endpoint']}:{self.cfg.get('port', 51820)}", "server_key": self.server_key(),
@@ -417,10 +433,12 @@ class Wg:
                     p["deleted"] = True
             self._save()
 
-    def revoke_name(self, name):
+    def revoke_phone(self, phone, name=""):
+        """Removes the tunnel of a phone: by its id, or by model name for tunnels made before the id was sent."""
         with self.lock:
             for p in self.peers:
-                if p.get("name") == name and not p.get("deleted"):
+                mine = p.get("phone") == phone or (not p.get("phone") and name and p.get("name") == name)
+                if mine and not p.get("deleted"):
                     try:
                         self._wg("set", self.interface, "peer", p["pub"], "remove")
                     except RuntimeError as e:
@@ -472,6 +490,8 @@ class Vigilante:
         self.origins = {}
         self.phone_ips = {}   # phone id -> last LAN address it was seen at (kept in data/presence.json)
         self.last_home = {}   # phone id -> last time it showed a sign of life at home (app call or ping)
+        self.phone_macs = {}  # phone id -> hardware address (so a phone is found again even if the router gives it another IP)
+        self._sweep_at = 0
         self.conn = {}        # phone id -> {"t": last time it talked to a server, "how": "Wifi de casa" | "Túnel · server"}
         self.pstate = {}      # phone id -> "home" | "tunnel" | "away" (to notice changes)
         self._presence_saved = 0
@@ -479,6 +499,7 @@ class Vigilante:
         try:
             saved = json.loads(self.presence_file.read_text(encoding="utf-8"))
             self.phone_ips, self.conn, self.last_home = saved.get("ips", {}), saved.get("conn", {}), saved.get("home", {})
+            self.phone_macs = saved.get("macs", {})
         except Exception:
             pass
         self.home_busy = 0
@@ -685,15 +706,53 @@ class Vigilante:
     def _save_presence(self):
         try:
             self.presence_file.parent.mkdir(parents=True, exist_ok=True)
-            self.presence_file.write_text(json.dumps({"ips": self.phone_ips, "conn": self.conn, "home": self.last_home}), encoding="utf-8")
+            with _SAVE_LOCK:
+                write_atomic(self.presence_file, json.dumps({"ips": self.phone_ips, "conn": self.conn, "home": self.last_home, "macs": self.phone_macs}))
             self._presence_saved = time.time()
         except Exception as e:
             log.warning("Could not save the presence data: %s", e)
 
     def remember_ip(self, who, ip):
-        if self.phone_ips.get(who) != ip:
+        changed = self.phone_ips.get(who) != ip
+        if changed:
             self.phone_ips[who] = ip
+        if changed or who not in self.phone_macs:
+            mac = next((m for i, m, _ in self.neighbour_list() if i == ip), "")
+            if mac:
+                self.phone_macs[who] = mac
+                changed = True
+        if changed:
             self._save_presence()
+
+    @staticmethod
+    def neighbour_list():
+        """(ip, mac, state) of the hosts this machine knows on the network (the ARP / neighbour table)."""
+        windows = os.name == "nt"
+        try:
+            out = subprocess.run(["arp", "-a"] if windows else ["ip", "neigh"], capture_output=True, text=True, timeout=8,
+                                 creationflags=0x08000000 if windows else 0).stdout
+        except Exception:
+            return []
+        found = []
+        for line in out.splitlines():
+            m = re.search(r"(\d+\.\d+\.\d+\.\d+)\D.*?((?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2})", line)
+            if m:
+                found.append((m.group(1), m.group(2).lower().replace("-", ":"), line.split()[-1].upper() if not windows else ""))
+        return found
+
+    def sweep(self):
+        """Pokes every address of the home network with an empty UDP packet: the ones that exist answer ARP, and show up in the table."""
+        prefix = self.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            for host in range(1, 255):
+                try:
+                    sock.sendto(b"", (prefix + str(host), 9))
+                except OSError:
+                    pass
+        finally:
+            sock.close()
+        time.sleep(1.5)
 
     def note_conn(self, who, how, t=None):
         """Remembers how and when a phone was last seen (by an app call or a ping)."""
@@ -728,7 +787,7 @@ class Vigilante:
         """A phone is at home while it showed a sign of life at home lately and was not seen outside more recently."""
         now = now or time.time()
         t = self.last_home.get(i, 0)
-        if now - t >= float(self.cfg.get("away_minutes", 5)) * 60:
+        if now - t >= float(self.cfg.get("away_seconds", 40)):
             return False
         c = self.conn.get(i)
         return not (c and not str(c.get("how", "")).startswith("Wifi") and float(c.get("t", 0)) > t)
@@ -743,7 +802,8 @@ class Vigilante:
             home = i in self.phone_ips and self.is_home(i, now)
             t = float(c.get("t", 0))
             when = "" if not t else (datetime.datetime.fromtimestamp(t).strftime("hoy %H:%M") if datetime.date.fromtimestamp(t) == datetime.date.today() else datetime.datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
-            rows.append(dict(p, home=home, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
+            silent = int(now - self.last_home.get(i, 0)) if home else 0
+            rows.append(dict(p, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 40)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
                              now=bool((seen and now - seen[1] < 120) or (home and now - self.last_home.get(i, 0) < 90))))
         return rows
 
@@ -760,6 +820,7 @@ class Vigilante:
     def scan_once(self):
         """Both servers ping every known phone address and keep the freshest sign of life (they share it)."""
         now = time.time()
+        failing = []
         for i, ip in dict(self.phone_ips).items():
             seen = self.origins.get(i)
             if seen and seen[0] == ip and now - seen[1] < 90:
@@ -767,6 +828,29 @@ class Vigilante:
             elif self.ping(ip):
                 self.last_home[i] = now
                 self.note_conn(i, "Wifi de casa", now)
+                if i not in self.phone_macs:
+                    self.remember_ip(i, ip)
+            else:
+                failing.append(i)
+        # A phone that does not answer a ping may still be there (it ignores pings while asleep, or the router gave it another address):
+        # its hardware address in the neighbour table says so
+        if failing and now - self._sweep_at > 30 and any(i in self.phone_macs for i in failing):
+            self._sweep_at = now
+            self.sweep()
+            table = self.neighbour_list()
+            for i in failing:
+                mac = self.phone_macs.get(i)
+                for ip, m, state in table:
+                    if m != mac:
+                        continue
+                    alive = state in ("REACHABLE", "DELAY", "PROBE") or self.ping(ip)
+                    if alive:
+                        if ip != self.phone_ips.get(i):
+                            self.remember_ip(i, ip)
+                            log.info("Phone %s found again at %s", i, ip)
+                        self.last_home[i] = time.time()
+                        self.note_conn(i, "Wifi de casa")
+                    break
 
     def presence_once(self, first=False):
         """Home mode (no alerts) while any phone is at home; alerts on when nobody is. Test mode forces alerts on."""
@@ -973,7 +1057,7 @@ class Vigilante:
 
     # ---- keeping both servers the same -----------------------------------------------------------
     def sync_payload(self):
-        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips, "conn": self.conn, "home": self.last_home}
+        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips, "conn": self.conn, "home": self.last_home, "macs": self.phone_macs}
 
     def merge_from_peer(self, body):
         """Adopts the newer of the two versions of the shared settings, and the newest data of each phone."""
@@ -988,6 +1072,9 @@ class Vigilante:
             for who, ip in (body.get("ips") or {}).items():
                 if who not in self.phone_ips and len(str(who)) <= 20:
                     self.remember_ip(who, str(ip))
+            for who, mac in (body.get("macs") or {}).items():
+                if who not in self.phone_macs and len(str(who)) <= 20 and len(str(mac)) <= 17:
+                    self.phone_macs[who] = str(mac)
             for who, c in (body.get("conn") or {}).items():
                 if len(str(who)) <= 20 and isinstance(c, dict) and float(c.get("t", 0)) > float((self.conn.get(who) or {}).get("t", 0)):
                     self.conn[who] = {"t": float(c["t"]), "how": str(c.get("how", ""))[:40]}
@@ -1242,10 +1329,11 @@ def make_handler(app):
                 if not self.client_address[0].startswith(lan):
                     return self.send_error(403)
                 body = self.json_body()
-                if str(body.get("name", "")) in app.tokens.blocked_names():
-                    return self.send_error(403)
+                phone = str(body.get("id", ""))[:20]
+                if (phone and app.tokens.get_field(phone, "blocked")) or (not phone and str(body.get("name", "")) in app.tokens.blocked_names()):
+                    return self.send_error(403)  # a blocked phone cannot get (or renew) a tunnel
                 try:
-                    return self.reply(200, json.dumps(app.wg.register(str(body.get("name", "")), str(body.get("pub", "")))).encode())
+                    return self.reply(200, json.dumps(app.wg.register(str(body.get("name", "")), str(body.get("pub", "")), phone)).encode())
                 except ValueError as e:
                     return self.reply(400, json.dumps({"error": str(e)}).encode())
                 except Exception as e:
@@ -1287,7 +1375,7 @@ def make_handler(app):
                 save_options(app.cfg)
                 if any(k in SYNC_KEYS for k in clean):
                     threading.Thread(target=app.sync_once, daemon=True).start()
-                if "test_until" in clean or "auto_home" in clean or "away_minutes" in clean:
+                if "test_until" in clean or "auto_home" in clean or "away_seconds" in clean:
                     threading.Thread(target=app.presence_once, daemon=True).start()
                 log.info("Settings changed from the admin page: %s", ", ".join(sorted(clean)))
                 return self.reply(200, b"{}")
@@ -1317,8 +1405,10 @@ def make_handler(app):
                         if blocked:
                             app.tokens.set_enabled(ident, False)
                             name = app.tokens.get_field(ident, "name")
-                            if app.wg and name:
-                                app.wg.revoke_name(name)
+                            # a model name shared by several phones must not take the others down with this one
+                            unique = sum(1 for p in app.tokens.listing() if p["name"] == name) == 1
+                            if app.wg:
+                                app.wg.revoke_phone(ident, name if unique else "")
                 threading.Thread(target=app.sync_once, daemon=True).start()  # the other server learns it right away
                 return self.reply(200, b"{}")
             if self.path == "/test":
