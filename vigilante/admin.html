@@ -185,7 +185,7 @@ function tileHtml(id){const t=TILES.find(x=>x[0]===id);const [on,st]=tileState(i
 function renderTiles(){
  document.body.classList.toggle('home',!!homeMode&&testLeft<=0);
  document.body.classList.toggle('test',testLeft>0);
- $('banner').textContent=testLeft>0?`🧪 MODO PRUEBA · los avisos están activos ${Math.ceil(testLeft/60)} min más, aunque haya alguien en casa`:`🏠 HAY ALGUIEN EN CASA${atHome.length?' ('+atHome.join(', ')+')':''} · no se hacen fotos ni vídeos, no se sube nada a Immich y no se manda ningún aviso`;
+ $('banner').textContent=testLeft>0?`🧪 MODO PRUEBA · los avisos están activos ${Math.ceil(testLeft/60)} min más, aunque haya alguien en casa`:`🏠 HAY ALGUIEN EN CASA${atHome.length?' ('+atHome.join(', ')+')':''} · Sin avisos`;
  $('tiles').innerHTML=BASIC.map(tileHtml).join('');
  $('dbtiles').innerHTML=TILES.map(t=>t[0]).map(tileHtml).join('');
  $('camnote').textContent=cam.ok?'':'La cámara no responde ahora mismo.';
