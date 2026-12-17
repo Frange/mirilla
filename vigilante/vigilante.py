@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -54,6 +54,7 @@ EDITABLE = {
     "admin_view_minutes": ("int", 0, 120),
     "loading_delay_seconds": ("int", 0, 60),
     "auto_home": ("int", 0, 1),
+    "photo_burst": ("int", 1, 6),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
 }
@@ -66,7 +67,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "photo_burst", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -134,6 +135,7 @@ def load_config(path):
     cfg.setdefault("snapshot_stream", "stream0")
     cfg.setdefault("clip_stream", "stream0")
     cfg.setdefault("home_mode", 0)
+    cfg.setdefault("photo_burst", 3)  # photos taken one second apart; only the sharpest is kept, sent and uploaded (1 = just one)
     cfg.setdefault("auto_home", 1)  # a phone on the home Wi-Fi switches Home mode ON (never OFF: that stays manual)
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
     cfg.setdefault("corner_tilt_s", 5)
@@ -534,6 +536,32 @@ class Vigilante:
             self.clip_lock.release()
 
     def snapshot(self, out):
+        """One photo, or a short burst of which the sharpest is kept (a blurred frame compresses smaller, so the biggest JPEG wins)."""
+        n = int(self.cfg.get("photo_burst", 3))
+        if n > 1:
+            try:
+                source = self.cfg.get("snapshot_source") or self.rtsp_url(self.cfg["snapshot_stream"])
+                cmd = [self.cfg.get("ffmpeg", "ffmpeg"), "-y", "-loglevel", "error"]
+                if source.startswith("rtsp"):
+                    cmd += ["-rtsp_transport", "tcp"]
+                cmd += ["-i", source, "-vf", "fps=1", "-frames:v", str(n), "-q:v", "3", str(out.with_name(f"{out.stem}.burst%d.jpg"))]
+                subprocess.run(cmd, timeout=30 + n * 2, capture_output=True)
+                # ffmpeg numbers the files from 1
+                found = [out.with_name(f"{out.stem}.burst{i}.jpg") for i in range(1, n + 1)]
+                found = [f for f in found if f.exists() and f.stat().st_size > 0]
+                if found:
+                    best = max(found, key=lambda f: f.stat().st_size)
+                    best.replace(out)
+                    log.info("Sharpest of %s photos kept", len(found))
+                    return
+            except Exception as e:
+                log.warning("Photo burst failed, taking a single photo: %s", e)
+            finally:
+                for f in [out.with_name(f"{out.stem}.burst{i}.jpg") for i in range(0, n + 1)]:
+                    f.unlink(missing_ok=True)
+        self.snapshot_one(out)
+
+    def snapshot_one(self, out):
         source = self.cfg.get("snapshot_source") or self.rtsp_url(self.cfg["snapshot_stream"])
         cmd = [self.cfg.get("ffmpeg", "ffmpeg"), "-y", "-loglevel", "error"]
         if source.startswith("rtsp"):
