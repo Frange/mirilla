@@ -33,7 +33,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.16.1"
+VERSION = "1.17.0"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -52,6 +52,7 @@ EDITABLE = {
     "home_down_ms": ("int", 0, 30000),
     "remote_view_minutes": ("int", 0, 120),
     "admin_view_minutes": ("int", 0, 120),
+    "loading_delay_seconds": ("int", 0, 60),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
 }
@@ -64,7 +65,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "hearing": (140, "cycle2"), "siren": (159, "pulse"), "speaker": (160, "volume"), "homepos": (0, "home"), "homecorner": (0, "corner")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "immich_photos", "immich_videos")
+SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "immich_photos", "immich_videos")
 
 
 def save_options(cfg):
@@ -137,6 +138,7 @@ def load_config(path):
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
     cfg.setdefault("home_down_ms", 6500)    # ...and downwards; the app reads these
     cfg.setdefault("admin_view_minutes", 5)   # the admin page stops its live video after this many minutes (0 = no limit)
+    cfg.setdefault("loading_delay_seconds", 5)  # the "Connecting…" message shows only after this many seconds without video
     cfg.setdefault("remote_view_minutes", 5)  # video limit when the app is away from home (0 = no limit)
     cfg.setdefault("immich_photos", 1)
     cfg.setdefault("immich_videos", 1)
@@ -909,7 +911,7 @@ def make_handler(app):
                 if who and len(who) <= 20:
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.tokens.listing()).encode())

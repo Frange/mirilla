@@ -14,6 +14,7 @@
  button{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:.95rem;cursor:pointer}
  button.s{background:#3a3f47} button.home{padding:22px 10px;font-size:1.05rem;background:#3a3f47} button.home.on{background:#3b82f6}
  .ok{color:#6fd08c} .bad{color:#ff8b8b}
+ #tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tab{background:#2c2c2e;color:#cfd3d8;padding:6px 14px;border-radius:999px;font-size:.82rem}.tab.on{background:#0a84ff;color:#fff}
  #form{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.4vh,14px) 14px;align-items:end}#form label{font-size:clamp(.66rem,1.45vh,.8rem);gap:4px}#form input,#form select{height:clamp(28px,4.2vh,38px);padding-top:2px;padding-bottom:2px}
  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
  #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}
@@ -67,6 +68,7 @@
  </section>
  <section>
   <h2>Debug <small>★ se copia al otro servidor</small></h2>
+  <div id="tabs"></div>
   <div id="form"></div>
   <div style="margin-top:auto;display:flex;align-items:center;gap:14px"><button onclick="save()">Guardar</button> <span id="msg"></span></div>
  </section>
@@ -80,39 +82,43 @@
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes'];
-let homeMode=0,rev='',adminMin=5;
+const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds'];
+let homeMode=0,rev='',adminMin=5,loadDelay=5;
 const FIELDS=[
- ['name','Nombre de este servidor','text',null],
- ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto'],
- ['photo_delay_seconds','Segundos de espera antes de la foto','number','Para que la persona entre en el encuadre'],
- ['clip_seconds','Segundos de vídeo (0 = no grabar)','number','0 = no grabar vídeo'],
- ['keep_days','Días que guarda las fotos (0 = siempre)','number','0 = no borrar nunca'],
- ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo'],
- ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
- ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']]],
- ['corner_pan_s','Esquina: segundos hacia la izquierda','number',null],
- ['corner_tilt_s','Esquina: segundos hacia arriba','number',null],
- ['home_right_ms','Base: derecha desde la esquina (ms)','number',null],
- ['home_down_ms','Base: abajo desde la esquina (ms)','number',null],
- ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null],
- ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null],
- ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']]],
- ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']]],
+ ['name','Nombre de este servidor','text',null,'Servidor'],
+ ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto','Avisos'],
+ ['photo_delay_seconds','Segundos de espera antes de la foto','number','Para que la persona entre en el encuadre','Avisos'],
+ ['clip_seconds','Segundos de vídeo (0 = no grabar)','number','0 = no grabar vídeo','Vídeo'],
+ ['keep_days','Días que guarda las fotos (0 = siempre)','number','0 = no borrar nunca','Servidor'],
+ ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo','Servidor'],
+ ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']],'Vídeo'],
+ ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']],'Vídeo'],
+ ['corner_pan_s','Esquina: segundos hacia la izquierda','number',null,'Cámara'],
+ ['corner_tilt_s','Esquina: segundos hacia arriba','number',null,'Cámara'],
+ ['home_right_ms','Base: derecha desde la esquina (ms)','number',null,'Cámara'],
+ ['home_down_ms','Base: abajo desde la esquina (ms)','number',null,'Cámara'],
+ ['loading_delay_seconds','Segundos antes de mostrar «Conectando…»','number',null,'Vídeo'],
+ ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
+ ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
+ ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
+ ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
 ];
+const GROUPS=['Avisos','Vídeo','Cámara','Servidor'];
+function showTab(g){if(!GROUPS.includes(g))g=GROUPS[0];localStorage.setItem('tab',g);document.querySelectorAll('#form label').forEach(l=>l.style.display=l.dataset.g===g?'':'none');document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.g===g))}
 const $=id=>document.getElementById(id);
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function load(){
  const d=await (await fetch('/admin/data')).json(); rev=d.status.rev;
  $('name').textContent=d.status.name;
  $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos · versión ${esc(d.status.version||'?')}</small>`;
- adminMin=+d.settings.admin_view_minutes; homeMode=+d.settings.home_mode||0; renderTiles();
+ adminMin=+d.settings.admin_view_minutes; loadDelay=+d.settings.loading_delay_seconds; homeMode=+d.settings.home_mode||0; renderTiles();
  if(!$('form').children.length){
-  $('form').innerHTML=FIELDS.map(([k,t0,type,extra])=>{
+  $('tabs').innerHTML=GROUPS.map(g=>`<button class="tab" data-g="${g}" onclick="showTab('${g}')">${g}</button>`).join('');
+  $('form').innerHTML=FIELDS.map(([k,t0,type,extra,g])=>{
    const t=t0+(SHARED.includes(k)?' ★':'');
-   const hint='';
-   if(type==='select')return `<label>${t}<select id="f_${k}">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
-   return `<label>${t}<input id="f_${k}" type="${type}">${hint}</label>`}).join('');
+   if(type==='select')return `<label data-g="${g}">${t}<select id="f_${k}">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
+   return `<label data-g="${g}">${t}<input id="f_${k}" type="${type}"></label>`}).join('');
+  showTab(localStorage.getItem('tab')||GROUPS[0]);
  }
  FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
  $('phones').innerHTML=d.phones.length?d.phones.map(p=>{
@@ -192,7 +198,8 @@ async function revokeWg(id){if(confirm('¿Quitar el acceso remoto de este dispos
 // Live video (stops when the page is hidden so it does not keep the camera busy)
 let playing=false;
 function liveUi(){$('playbtn').textContent=playing?'⏸ Parar':'▶ Reproducir';$('mutebtn').textContent=$('live').muted?'🔇 Sin sonido':'🔊 Con sonido'}
-function playLive(){const v=$('live');$('livemsg').textContent='Conectando…';v.src='/admin/live.mp4?'+Date.now();v.play().catch(()=>{});playing=true;liveUi()}
+let connT;
+function playLive(){const v=$('live');$('livemsg').textContent='';clearTimeout(connT);connT=setTimeout(()=>{if(playing&&v.readyState<3)$('livemsg').textContent='Conectando…'},Math.max(0,+(loadDelay||0))*1000);v.src='/admin/live.mp4?'+Date.now();v.play().catch(()=>{});playing=true;liveUi()}
 function stopLive(msg){const v=$('live');v.pause();v.removeAttribute('src');v.load();playing=false;$('livemsg').textContent=msg||'';liveUi()}
 function togglePlay(){playing?stopLive():playLive()}
 function toggleMute(){const v=$('live');v.muted=!v.muted;liveUi()}

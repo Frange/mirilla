@@ -124,12 +124,19 @@ fun VideoArea(
                 }
             }
         }
+        // «Conectando…» solo sale si pasan unos segundos sin vídeo (se cambia en admin)
+        var slow by remember { mutableStateOf(false) }
+        LaunchedEffect(state, failures, session) {
+            slow = false
+            if (state != VideoState.Playing) { delay(ConfigStore.loadingDelay * 1000L); slow = true }
+        }
         val message = when {
             privacy -> "Modo privacidad activado"
             limitHit -> "Vídeo parado para no gastar datos del móvil.\nHas usado ${formatBytes(ConfigStore.remoteBytes)} fuera de casa."
             !visible -> "Volviendo del modo privacidad…"
             broken -> CONNECTION_ERROR
             state == VideoState.Playing -> null
+            !slow -> null
             failures > 0 -> "Reconectando…"
             else -> "Conectando…"
         }

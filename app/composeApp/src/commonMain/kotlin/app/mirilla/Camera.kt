@@ -113,6 +113,9 @@ object ConfigStore {
         set(value) = settings.putInt("cornerTilt", value)
 
     /** Minutos de vídeo seguidos permitidos fuera de casa (0 = sin límite); lo fija el servidor. */
+    var loadingDelay: Int
+        get() = settings.getInt("loadingDelay", 5)
+        set(value) = settings.putInt("loadingDelay", value)
     var remoteMinutes: Int
         get() = settings.getInt("remoteMinutes", 5)
         set(value) = settings.putInt("remoteMinutes", value)

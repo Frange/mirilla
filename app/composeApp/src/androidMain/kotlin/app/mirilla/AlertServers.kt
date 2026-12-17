@@ -113,7 +113,7 @@ internal object AlertServers {
     }
 
     /** Parámetros que se copian entre los servidores y que se pueden cambiar desde el modo debug. */
-    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
+    private val SHARED_OPTIONS = listOf("quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "clip_seconds", "keep_days", "takeover_after_seconds", "snapshot_stream", "clip_stream")
 
     suspend fun options(): Map<String, String>? = withContext(Dispatchers.IO) {
         (known().ifEmpty { discover() }).firstNotNullOfOrNull { get("$it/admin/data") }?.let { text ->
@@ -172,6 +172,7 @@ internal object AlertServers {
     suspend fun homeMode(): Boolean? = health()?.let {
         // La posición base la fija el servidor (admin): derecha y abajo desde la esquina de arriba a la izquierda, en milisegundos
         if (it.has("corner_pan_s")) ConfigStore.cornerPan = it.getInt("corner_pan_s")
+        if (it.has("loading_delay_seconds")) ConfigStore.loadingDelay = it.getInt("loading_delay_seconds")
         if (it.has("remote_view_minutes")) ConfigStore.remoteMinutes = it.getInt("remote_view_minutes")
         if (it.has("corner_tilt_s")) ConfigStore.cornerTilt = it.getInt("corner_tilt_s")
         if (it.has("home_right_ms") && it.has("home_down_ms")) ConfigStore.home = it.getLong("home_right_ms") to -it.getLong("home_down_ms")

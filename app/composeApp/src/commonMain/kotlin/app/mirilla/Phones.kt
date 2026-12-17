@@ -35,6 +35,7 @@ private val OPTION_FIELDS: List<Triple<String, String, List<Pair<String, String>
     Triple("home_down_ms", "Base: abajo ms", null),
     Triple("remote_view_minutes", "Vídeo en apps sin wifi: min", null),
     Triple("admin_view_minutes", "Vídeo en admin: min", null),
+    Triple("loading_delay_seconds", "Seg. antes de «Conectando»", null),
     Triple("clip_seconds", "Seg. de vídeo (0 = no)", null),
     Triple("keep_days", "Días que guarda fotos", null),
     Triple("takeover_after_seconds", "Seg. antes de relevo", null),
