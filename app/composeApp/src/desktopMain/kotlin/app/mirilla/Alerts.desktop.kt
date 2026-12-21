@@ -32,7 +32,7 @@ import java.net.URL
 internal object ServerLink {
     private val SHARED_OPTIONS = listOf(
         "quiet_seconds", "photo_delay_seconds", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes",
-        "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "scan_seconds", "photo_burst", "clip_seconds", "keep_days",
+        "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "scan_seconds", "photo_burst", "clip_seconds", "keep_photo_days", "keep_video_days", "immich_keep_photo_days", "immich_keep_video_days", "unsure_seconds", "recheck_after", "recheck_tries",
         "takeover_after_seconds", "snapshot_stream", "clip_stream",
     )
 
@@ -176,7 +176,7 @@ actual fun rememberAlerts(onMessage: (String) -> Unit): Alerts? {
         setOptions = { ServerLink.setOptions(it) },
         ptz = { ServerLink.ptz() },
         ptzDo = { tile, dir, ms -> ServerLink.anyPost("/admin/camera", """{"tile":"$tile","dir":"$dir","ms":$ms}""") },
-        testLeft = { ServerLink.health()?.get("test_left")?.jsonPrimitive?.intOrNull ?: 0 },
+        testLeft = { ServerLink.health()?.let { it["test_left"]?.jsonPrimitive?.intOrNull ?: 0 } },
         setTest = { on -> ServerLink.anyPost("/admin/settings", """{"test_mode":${if (on) 1 else 0}}""") },
         setWatch = { id, w -> ServerLink.anyPost("/phones", """{"id":"$id","watch":$w}""") },
         scan = { ServerLink.servers().firstOrNull { ServerLink.post("$it/admin/scan") }; Unit },

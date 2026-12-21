@@ -5,8 +5,9 @@
  *{box-sizing:border-box}
  body{font-family:system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:20px;height:100vh;display:flex;flex-direction:column;gap:16px;overflow:hidden}
  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap} h1{font-size:1.2rem;margin:0}
+ .col{display:flex;flex-direction:column;gap:18px;min-height:0}
  main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1.3fr 1fr;gap:18px}
- section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+ section{background:#1e2127;border-radius:12px;padding:20px;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden auto}
  h2{font-size:.85rem;margin:6px 0 0;color:#9ec1ff;text-transform:uppercase;letter-spacing:.04em}
  small{color:#9aa0a8;font-size:.78rem;line-height:1.25} label{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.82rem}
  select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239aa0a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 8px}
@@ -16,24 +17,27 @@
  .ok{color:#6fd08c} .bad{color:#ff8b8b}
  #tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tab{background:#2c2c2e;color:#cfd3d8;padding:6px 14px;border-radius:999px;font-size:.82rem}.tab.on{background:#0a84ff;color:#fff}
  #form{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.4vh,14px) 14px;align-items:end}#form label{font-size:clamp(.66rem,1.45vh,.8rem);gap:4px}#form input,#form select{height:clamp(28px,4.2vh,38px);padding-top:2px;padding-bottom:2px}
+ #tabs{margin-bottom:0}
+ #form{flex:1;min-height:0;overflow:auto;align-content:start;padding:2px 6px 4px 2px}#form label{min-width:0}#form label small{display:block}
+ #dbtiles{padding:2px}
  .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #2b2f36;font-size:.9rem}
- #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}
- #scanbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #2b2f36}#scanbar button{padding:5px 12px;font-size:.8rem}
+ #events{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:hidden}#events .ev img,#events .nophoto{max-height:11vh}
+ #scanbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 0 8px;border-bottom:1px solid #2b2f36}#scanbar button{padding:5px 12px;font-size:.8rem}
  .ph{padding:10px 0;border-bottom:1px solid #2b2f36;display:flex;flex-direction:column;gap:5px}.ph .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.ph b{cursor:pointer;font-size:.95rem}.ph.blk{opacity:.7}
  .ph .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ph .acts label{flex-direction:row;align-items:center;gap:6px;font-size:.8rem}.ph .acts input{width:16px;height:16px;margin:0}.ph .acts button{padding:4px 10px;font-size:.78rem}
  .chip{font-size:.74rem;padding:3px 9px;border-radius:999px;background:#2c2c2e;white-space:nowrap}.chip.ok{background:#1f5a38;color:#9be3b6}.chip.tun{background:#3a3260;color:#c9bfff}.chip.bad{background:#5a2222;color:#ffb0b0}
  .ev{font-size:.78rem;color:#cfd3d8} .ev img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
  .ev .nophoto{aspect-ratio:16/9;background:#14161a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9aa0a8}
  body{transition:background .4s} body.home{background:#12301f}
- #banner{display:none;background:#1f8a4c;color:#fff;font-weight:600;text-align:center;padding:10px 14px;border-radius:12px;font-size:1rem;letter-spacing:.02em}
- body.home #banner,body.test #banner{display:block} body.test #banner{background:#b36b00} body.home section{background:#193a28}
- #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:12px;flex:1;min-height:0}
- #dbtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(78px,11vh,110px);gap:8px;overflow:auto;align-content:start;flex:1;min-height:0}
+ #banner{background:#8a2a2a;color:#fff;text-align:center;padding:10px 14px;border-radius:12px;height:76px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;transition:background .4s}#banner.wait{background:#3a3f47}#bmain,#bsub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bmain{font-weight:700;font-size:1.35rem;letter-spacing:.02em}#bsub{margin-top:3px;font-size:.78rem;opacity:.8}#bsub small{color:inherit;font-size:inherit}
+ body.home #banner{background:#1f8a4c} body.test #banner{background:#b36b00} body.home section{background:#193a28}
+ #tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(64px,8.5vh,96px);gap:8px;align-content:start}
+ #dbtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(64px,8.5vh,96px);gap:8px;align-content:start}
  .tile{container-type:size;background:#2c2c2e;border-radius:16px;padding:6px;text-align:center;cursor:pointer;user-select:none;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:2px}
  .tile.on{background:#0a84ff} .tile .i{font-size:36cqh;line-height:1.1} .tile b{font-size:17cqh;line-height:1.15} .tile{gap:3px;border-radius:20px} .tile span{font-size:14cqh;opacity:.8}
  .tile.wide{grid-column:1/-1}
  .tile.off{opacity:.45;cursor:default}
- @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-template-rows:none;grid-auto-rows:110px;flex:none}section{overflow:visible}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
+ @media (max-width:900px){body{height:auto;overflow:auto}#tiles{grid-auto-rows:96px}section{overflow:visible}main{grid-template-columns:1fr}#form{grid-template-columns:1fr}}
 
  #definer{display:none;position:fixed;right:18px;bottom:18px;z-index:9;width:min(430px,92vw);background:#14161a;border:1px solid #3a3f47;border-radius:16px;padding:18px;flex-direction:column;gap:12px;box-shadow:0 10px 40px #000a}
  #definer .pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,52px);gap:8px;justify-content:center}
@@ -55,17 +59,16 @@
  <button class="mv s" onclick="defDo({tile:'homepos'})">Probar: ir a la posición base guardada</button>
  <small id="defmsg" class="ok"></small>
 </div>
-<div id="banner"></div>
+<div id="banner" class="wait"><div id="bmain">Conectando…</div><div id="bsub">Mirilla · <span id="name">…</span> · <span id="status">Cargando…</span></div></div>
 <div id="devpick" style="display:none;position:fixed;inset:0;z-index:20;background:#000a;align-items:center;justify-content:center"><div style="background:#1e2127;border-radius:14px;padding:18px;width:min(560px,94vw);max-height:80vh;display:flex;flex-direction:column;gap:10px">
  <div style="display:flex;justify-content:space-between;align-items:center"><b>¿Cuál de estos es el móvil?</b><button class="s" onclick="$('devpick').style.display='none'">Cerrar</button></div>
  <small>Conecta ese móvil al wifi y elígelo aquí: así el servidor lo reconoce sin abrir la app. Si dudas, apaga el wifi del móvil, pulsa «Buscar de nuevo» y mira cuál desaparece.</small>
  <div id="devlist" style="overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
  <button class="s" onclick="loadDevices()">Buscar de nuevo</button></div></div>
-<header><h1>Mirilla · <span id="name">…</span></h1><span id="status"><small>Cargando…</small></span></header>
 <main>
  <section>
   <div id="livebox">
-   <video id="live" muted playsinline style="width:100%;aspect-ratio:16/9;max-height:24vh;background:#000;border-radius:14px;display:block"></video>
+   <video id="live" muted playsinline style="width:100%;aspect-ratio:16/9;max-height:21vh;background:#000;border-radius:14px;display:block"></video>
    <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
     <button class="s" id="playbtn" onclick="togglePlay()">⏸ Parar</button>
     <button class="s" id="mutebtn" onclick="toggleMute()">🔇 Sin sonido</button>
@@ -74,108 +77,122 @@
   </div>
   <h2>Básico</h2>
   <div id="tiles"></div>
+  <h2>Debug</h2>
+  <div id="dbtiles"></div>
+  <div style="display:flex;align-items:center;gap:12px"><button class="s" onclick="testAlert()">Enviar aviso de prueba</button><small id="actmsg"></small></div>
   <small id="camnote"></small>
  </section>
- <section>
-  <h2>Debug <small>★ se copia al otro servidor</small></h2>
+ <div class="col">
+ <section style="flex:1">
+  <h2>Debug</h2>
   <div id="tabs"></div>
   <div id="form"></div>
-  <div id="dbbox" style="display:none;flex:1;min-height:0;flex-direction:column;gap:10px">
-   <div id="dbtiles"></div>
-   <div style="display:flex;align-items:center;gap:12px"><button class="s" onclick="testAlert()">Enviar aviso de prueba</button><small id="actmsg"></small></div>
-  </div>
   <div style="margin-top:auto;display:flex;align-items:center;gap:14px"><button onclick="save()">Guardar</button> <span id="msg"></span></div>
  </section>
- <section>
-  <h2>Móviles <small>pulsa el nombre para poner un alias</small></h2>
-  <div id="scanbar"><small>Comprobado hace <b id="chk">…</b></small><button class="s" id="scanbtn" onclick="scanNow()">Actualizar ahora</button></div>
-  <label id="scanset" style="flex-direction:row;align-items:center;gap:10px;font-size:.8rem">Comprobar los móviles cada <input id="f_scan_seconds" type="number" min="5" max="300" style="width:80px;height:30px" onchange="saveScan()"> segundos ★</label>
-  <div id="phones"></div>
-  <h2>Últimos avisos</h2>
+ <section style="flex:none;padding:14px 20px;gap:8px">
+  <h2 style="margin:0">Últimos avisos</h2>
   <div id="events"></div>
+ </section>
+ </div>
+ <section>
+  <div id="scanbar"><h2 style="margin:0">Móviles</h2><span style="display:flex;align-items:center;gap:10px"><small>Comprobado hace <b id="chk">…</b></small><button class="s" id="scanbtn" onclick="scanNow()">Actualizar ahora</button></span></div>
+  <div id="phones"></div>
  </section>
 </main>
 
 <script>
-const SHARED=['quiet_seconds','photo_delay_seconds','snapshot_stream','clip_stream','immich_photos','immich_videos','corner_pan_s','corner_tilt_s','home_right_ms','home_down_ms','remote_view_minutes','admin_view_minutes','loading_delay_seconds','auto_home','away_seconds','scan_seconds','photo_burst'];
-let checkedAt=0,homeMode=0,rev='',adminMin=5,loadDelay=5,testLeft=0,atHome=[];
+const dirty=new Set();
+let checkedAt=0,homeMode=0,rev='',adminMin=5,loadDelay=5,testLeft=0,forceLeft=0,atHome=[];
 const FIELDS=[
- ['name','Nombre de este servidor','text',null,'Servidor'],
  ['quiet_seconds','Segundos mínimos entre dos avisos','number','Si hay movimiento continuo, solo sale un aviso cada tanto','Avisos'],
  ['photo_delay_seconds','Segundos de espera antes de la foto','number','Para que la persona entre en el encuadre','Avisos'],
- ['clip_seconds','Segundos de vídeo (0 = no grabar)','number','0 = no grabar vídeo','Vídeo'],
- ['keep_days','Días que guarda las fotos (0 = siempre)','number','0 = no borrar nunca','Servidor'],
- ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo','Servidor'],
+ ['photo_burst','Fotos seguidas por aviso (se queda la más nítida; 1 = una)','number',null,'Avisos'],
+ ['auto_home','Avisos automáticos según haya móviles en casa','select',[['1','Sí'],['0','No']],'Estados'],
+ ['scan_seconds','Comprobar los móviles cada (segundos)','number',null,'Estados'],
+ ['unsure_seconds','Segundos sin respuesta para pasar a «En casa (¿?)»','number',null,'Estados'],
+ ['away_seconds','Segundos sin respuesta para darlo por desconectado (mín. 60)','number',null,'Estados'],
+ ['recheck_after','Segundos sin respuesta antes de insistirle','number',null,'Estados'],
+ ['recheck_tries','Preguntas seguidas al insistir (si no contesta ninguna, desconectado)','number',null,'Estados'],
  ['snapshot_stream','Calidad de la foto','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']],'Vídeo'],
  ['clip_stream','Calidad del vídeo','select',[['stream0','Alta (HD)'],['stream1','Baja (SD)']],'Vídeo'],
+ ['clip_seconds','Segundos de vídeo por aviso (0 = no grabar)','number',null,'Vídeo'],
+ ['loading_delay_seconds','Segundos antes de mostrar «Conectando…»','number',null,'Vídeo'],
+ ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
+ ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
+ ['keep_photo_days','Servidor: días que se guardan las fotos (0 = siempre)','number',null,'Servidor'],
+ ['keep_video_days','Servidor: días que se guardan los vídeos (0 = siempre)','number',null,'Servidor'],
+ ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']],'Servidor'],
+ ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']],'Servidor'],
+ ['immich_keep_photo_days','Immich: días que se guardan las fotos de Mirilla (0 = siempre)','number',null,'Servidor'],
+ ['immich_keep_video_days','Immich: días que se guardan los vídeos de Mirilla (0 = siempre)','number',null,'Servidor'],
  ['corner_pan_s','Esquina: segundos hacia la izquierda','number',null,'Cámara'],
  ['corner_tilt_s','Esquina: segundos hacia arriba','number',null,'Cámara'],
  ['home_right_ms','Base: derecha desde la esquina (ms)','number',null,'Cámara'],
  ['home_down_ms','Base: abajo desde la esquina (ms)','number',null,'Cámara'],
- ['loading_delay_seconds','Segundos antes de mostrar «Conectando…»','number',null,'Vídeo'],
- ['admin_view_minutes','Vídeo en admin: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
- ['remote_view_minutes','Vídeo en apps sin wifi: minutos máx. (0 = sin límite)','number',null,'Vídeo'],
- ['auto_home','Avisos automáticos según haya móviles en casa','select',[['1','Sí'],['0','No']],'Avisos'],
- ['away_seconds','Segundos sin señal del móvil para darlo por fuera','number',null,'Avisos'],
- ['photo_burst','Fotos seguidas por aviso (se queda la más nítida; 1 = una)','number',null,'Avisos'],
- ['immich_photos','Subir fotos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
- ['immich_videos','Subir vídeos a Immich','select',[['1','Sí'],['0','No']],'Avisos'],
+ ['name','Nombre de este servidor','text',null,'Servidor'],
+ ['takeover_after_seconds','Segundos antes de tomar el relevo','number','Solo cuenta si este servidor es el de relevo','Servidor'],
 ];
-const GROUPS=['Avisos','Vídeo','Cámara','Servidor','Botones'];
-function showTab(g){if(!GROUPS.includes(g))g=GROUPS[0];localStorage.setItem('tab',g);$('form').style.display=g==='Botones'?'none':'';$('dbbox').style.display=g==='Botones'?'flex':'none';document.querySelectorAll('#form label').forEach(l=>l.style.display=l.dataset.g===g?'':'none');document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.g===g))}
+const GROUPS=['Avisos','Estados','Vídeo','Cámara','Servidor'];
+function showTab(g){if(!GROUPS.includes(g))g=GROUPS[0];localStorage.setItem('tab',g);document.querySelectorAll('#form label').forEach(l=>l.style.display=l.dataset.g===g?'':'none');document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.g===g))}
 const $=id=>document.getElementById(id);
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function load(){
- const d=await (await fetch('/admin/data')).json(); rev=d.status.rev;
+ let d;
+ try{d=await (await fetch('/admin/data')).json()}catch(e){loaded=false;$('banner').classList.add('wait');document.body.classList.remove('home','test');$('bmain').textContent='Sin conexión con el servidor';return}
+ rev=d.status.rev;
  $('name').textContent=d.status.name;
  $('status').innerHTML=`<small>${d.status.standby?'Servidor de <b>relevo</b>':'Servidor <b>principal</b>'} · ${d.status.active?'<span class="ok">vigilando la cámara ahora</span>':'<span>en espera</span>'} · ${d.status.phones} móvil(es) con avisos · versión ${esc(d.status.version||'?')}</small>`;
- adminMin=+d.settings.admin_view_minutes; loadDelay=+d.settings.loading_delay_seconds; homeMode=+d.status.home_mode||0; testLeft=+d.status.test_left||0; atHome=d.status.at_home||[]; renderTiles();
+ adminMin=+d.settings.admin_view_minutes; autoplay=+d.settings.admin_autoplay!==0; loadDelay=+d.settings.loading_delay_seconds; homeMode=+d.status.home_mode||0; testLeft=+d.status.test_left||0; forceLeft=+d.status.force_left||0; atHome=d.status.at_home||[]; loaded=true; renderTiles();
  if(!$('form').children.length){
   $('tabs').innerHTML=GROUPS.map(g=>`<button class="tab" data-g="${g}" onclick="showTab('${g}')">${g}</button>`).join('');
   $('form').innerHTML=FIELDS.map(([k,t0,type,extra,g])=>{
-   const t=t0+(SHARED.includes(k)?' ★':'');
-   if(type==='select')return `<label data-g="${g}">${t}<select id="f_${k}">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
-   return `<label data-g="${g}">${t}<input id="f_${k}" type="${type}"></label>`}).join('');
+   const t=t0;
+   if(type==='select')return `<label data-g="${g}">${t}<select id="f_${k}" onchange="dirty.add('${k}')">${extra.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
+   return `<label data-g="${g}">${t}<input id="f_${k}" type="${type}" oninput="dirty.add('${k}')"></label>`}).join('');
   showTab(localStorage.getItem('tab')||GROUPS[0]);
  }
- FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)) $('f_'+k).value=d.settings[k] });
- if(document.activeElement!==$('f_scan_seconds'))$('f_scan_seconds').value=d.settings.scan_seconds;
+ FIELDS.forEach(([k])=>{ if(document.activeElement!==$('f_'+k)&&!dirty.has(k)) $('f_'+k).value=d.settings[k] });
+ 
  checkedAt=d.phones.length&&d.phones[0].checked>=0?Date.now()-d.phones[0].checked*1000:0;
  $('phones').innerHTML=d.phones.length?d.phones.map(p=>{
   // Tunnel data of every server (the same phone can be seen by both)
   let tun=null;
-  (d.net||[]).forEach(v=>(v.wg||[]).forEach(w=>{ if(w.name===p.name&&w.seen!==null&&w.seen<180&&(!tun||w.seen<tun.age))tun={age:w.seen,t:'Túnel · '+v.server,ip:w.ip}}));
+  (d.net||[]).forEach(v=>(v.wg||[]).forEach(w=>{ if((w.phone?w.phone===p.id:w.name===p.name)&&w.seen!==null&&w.seen<180&&(!tun||w.seen<tun.age))tun={age:w.seen,t:'Túnel · '+v.server,ip:w.ip}}));
   const lan=p.home&&p.now;
   const ago=t=>{if(!t)return '—';const dt=new Date(t*1000),n=new Date(),hm=dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});return dt.toDateString()===n.toDateString()?'hoy '+hm:dt.toLocaleDateString([], {day:'2-digit',month:'2-digit'})+' '+hm};
   let chip,line;
   if(p.blocked){chip='<span class="chip bad">⛔ Bloqueado</span>';line='Sin acceso: no recibe avisos ni puede usar el túnel'}
-  else if(p.home&&p.silent>30){chip='<span class="chip ok">🏠 En casa (¿?)</span>';line='Sin respuesta desde hace '+p.silent+' s · si no vuelve, se da por fuera en '+p.left+' s'}
+  else if(p.home&&p.silent>(+d.settings.unsure_seconds||30)){chip='<span class="chip ok">🏠 En casa (¿?)</span>';line='Sin respuesta desde hace '+p.silent+' s · si no vuelve, se da por fuera en '+p.left+' s'}
   else if(p.home){chip='<span class="chip ok">🏠 En casa</span>';line=(lan?'Conectado ahora':'Última señal '+ago(p.t))+' · Wifi de casa'}
   else if(tun){chip='<span class="chip tun">🔒 Fuera de casa</span>';line='Conectado ahora · '+esc(tun.t)}
   else {chip='<span class="chip off">⚪ Sin conexión</span>';line=p.t?'Última conexión: '+ago(p.t)+' · '+esc(p.how):'Sin conexiones registradas'}
   const label=(p.kind==='desktop'?'💻 ':'')+esc(p.alias||p.name);
   return `<div class="ph${p.blocked?' blk':''}"><div class="top"><b onclick="alias('${p.id}','${esc(p.alias||'').replace(/'/g,'')}')" title="Pulsa para poner un alias">${label} ✎</b>${chip}</div>
    <small>${p.alias?esc(p.name)+' · ':''}#${p.id.slice(-4)}${p.ip?' · IP '+esc(p.ip):' · IP desconocida'}${p.app?' · app '+esc(p.app):''}${p.debug?' · debug':''}</small>
-   <small>${line}${p.mac?' · '+esc(p.mac):' · sin dispositivo asignado'}</small>
+   <small>${line}${p.mac?' · '+esc(p.mac):' · buscando su dirección MAC…'}</small>
    <div class="acts">${p.kind==='desktop'?'<small>Ordenador: no recibe avisos ni cuenta como «en casa»</small>':`<label><input type="checkbox" ${p.enabled&&!p.blocked?'checked':''} ${p.blocked?'disabled':''} onchange="phone('${p.id}',this.checked)"> Recibe avisos</label>`}
    ${p.kind==='desktop'?'':`<label title="Los móviles con debug reciben un aviso cuando este entra o sale de casa"><input type="checkbox" ${p.watch?'checked':''} onchange="watchPhone('${p.id}',this.checked)"> Avisar si entra/sale</label>`}
-   <button class="s" onclick="pickDevice('${p.id}')" title="Elegir qué dispositivo de la red es este móvil">Dispositivo</button><button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
- $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,6).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
+   </div>
+   <div class="acts"><button class="s" onclick="pickDevice('${p.id}')" title="Solo si hace falta: normalmente se asocia sola por la MAC">Dispositivo</button><button class="s" onclick="block('${p.id}',${!p.blocked})">${p.blocked?'Desbloquear':'Bloquear'}</button><button class="s" onclick="forget('${p.id}')">Eliminar</button></div></div>`}).join(''):'<small>Ninguno registrado todavía: abre la app en el wifi de casa.</small>';
+ $('events').innerHTML=d.events.length?d.events.slice().reverse().slice(0,3).map(e=>`<div class="ev">${e.photo?`<a href="${e.photo}" target="_blank"><img src="${e.photo}"></a>`:'<div class="nophoto">sin foto</div>'}${esc(e.date||'')} ${esc(e.time)} · ${esc(e.origin||'')}</div>`).join(''):'<small>Aún no ha habido avisos desde que arrancó.</small>';
 }
 async function save(){
- const body={};FIELDS.forEach(([k,,type])=>{const v=$('f_'+k).value;body[k]=type==='number'?Number(v):v});
+ const body={};FIELDS.forEach(([k,,type])=>{if(!dirty.has(k))return;const v=$('f_'+k).value;body[k]=type==='number'?Number(v):v});
+ if(!Object.keys(body).length){$('msg').innerHTML='<span>No hay cambios</span>';return}
  const r=await fetch('/admin/settings',{method:'POST',body:JSON.stringify(body)});
  const t=await r.json().catch(()=>({}));
+ if(r.ok)dirty.clear();
  $('msg').innerHTML=r.ok?'<span class="ok">Guardado: se aplica ya</span>':`<span class="bad">${esc(t.error||'No se pudo guardar')}</span>`;
  load();
 }
-async function testAlert(){await fetch('/test',{method:'POST',body:'{}'});$('actmsg').textContent='Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
+async function testAlert(){let j={};try{j=await (await fetch('/test',{method:'POST',body:'{}'})).json()}catch(e){}$('actmsg').textContent=j.sent===false?'No se envía: hay alguien en casa. Activa antes el Modo prueba.':'Aviso de prueba pedido: llega en unos segundos.';setTimeout(load,6000)}
 const TILES=[['homepos','📍','Posición base'],['privacy','🙈','Privacidad'],['tracking','🎯','Seguir movimiento'],['sensitivity','⚡','Sensibilidad'],['sound','🎤','Detectar sonido'],['hearing','👂','Sensib. sonido'],['siren','🚨','Sirena'],['speaker','🔊','Altavoz'],
- ['night','🌙','Noche'],['motion','🏃','Detectar movimiento'],['people','🧍','Solo personas'],['record','⏺','Grabar en SD'],['indicator','💡','Piloto'],['wdr','☀️','Contraluz'],['homecorner','⌖','Esquina (origen)'],['define','🧭','Definir base'],['test','🧪','Modo prueba']];
+ ['night','🌙','Noche'],['motion','🏃','Detectar movimiento'],['people','🧍','Solo personas'],['record','⏺','Grabar en SD'],['indicator','💡','Piloto'],['wdr','☀️','Contraluz'],['homecorner','⌖','Esquina (origen)'],['define','🧭','Definir base'],['test','🧪','Modo prueba'],['forcehome','🏠','Forzar en casa']];
 const BASIC=['homepos','privacy','tracking','sensitivity','sound','hearing','siren','speaker'];
 let cam={ok:false,dps:{}};
 function tileState(id){const d=cam.dps,v=k=>d[k];
  switch(id){
+  case 'forcehome':return [forceLeft>0,forceLeft>0?'Quedan '+Math.ceil(forceLeft/60)+' min':'x minutos'];
   case 'test':return [testLeft>0,testLeft>0?'Quedan '+Math.ceil(testLeft/60)+' min':'30 min'];
   case 'night':{const n=+v('108');return [n>=2,['Auto','No','Sí'][n]||'?']}
   case 'motion':return [!!v('134'),v('134')?'Activado':'Desactivado'];
@@ -193,14 +210,15 @@ function tileState(id){const d=cam.dps,v=k=>d[k];
   case 'siren':return [!!v('159'),v('159')?'Sonando':'Probar'];
   case 'speaker':return [false,v('160')!==undefined?'Volumen '+v('160'):'?'];
  }}
-function tileHtml(id){const t=TILES.find(x=>x[0]===id);const [on,st]=tileState(id);const off=id!=='test'&&!cam.ok;
+function tileHtml(id){const t=TILES.find(x=>x[0]===id);const [on,st]=tileState(id);const off=id!=='test'&&id!=='forcehome'&&!cam.ok;
  return `<div class="tile${on?' on':''}${off?' off':''}" onclick="tap('${id}')"><div class="i">${t[1]}</div><b>${t[2]}</b><span>${off?'—':st}</span></div>`}
 function renderTiles(){
+ $('banner').classList.toggle('wait',!loaded);
  document.body.classList.toggle('home',!!homeMode&&testLeft<=0);
  document.body.classList.toggle('test',testLeft>0);
- $('banner').textContent=testLeft>0?`🧪 MODO PRUEBA · los avisos están activos ${Math.ceil(testLeft/60)} min más, aunque haya alguien en casa`:`🏠 HAY ALGUIEN EN CASA${atHome.length?' ('+atHome.join(', ')+')':''} · Sin avisos`;
+ if(loaded)$('bmain').textContent=testLeft>0?`🧪 MODO PRUEBA · los avisos están activos ${Math.ceil(testLeft/60)} min más, aunque haya alguien en casa`:forceLeft>0&&!atHome.length?`🏠 FORZADO «EN CASA» · ${Math.ceil(forceLeft/60)} min más`:(homeMode||atHome.length)?'🏠 EN CASA'+(atHome.length?' → '+(atHome.length>1?atHome.slice(0,-1).join(', ')+' y '+atHome[atHome.length-1]:atHome[0]):''):'🔔 NADIE EN CASA · Avisos activados';
  $('tiles').innerHTML=BASIC.map(tileHtml).join('');
- $('dbtiles').innerHTML=TILES.map(t=>t[0]).map(tileHtml).join('');
+ $('dbtiles').innerHTML=TILES.map(t=>t[0]).filter(id=>!BASIC.includes(id)).map(tileHtml).join('');
  $('camnote').textContent=cam.ok?'':'La cámara no responde ahora mismo.';
 }
 async function loadCamera(){try{cam=await (await fetch('/admin/camera')).json()}catch(e){cam={ok:false,dps:{}}} renderTiles();renderDefiner()}
@@ -221,6 +239,7 @@ async function defDo(body){
  setTimeout(loadCamera,300);
 }
 async function tap(id){
+ if(id==='forcehome'){let m=0;if(forceLeft<=0){m=parseInt(prompt('¿Cuántos minutos forzar «en casa» (sin avisos)?','60'),10);if(!(m>0))return}await fetch('/admin/settings',{method:'POST',body:JSON.stringify({force_home:m})});return load()}
  if(id==='test'){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({test_mode:testLeft>0?0:1})});return load()}
  if(id==='define'){$('definer').style.display='flex';return renderDefiner()}
  if(!cam.ok)return;
@@ -229,29 +248,19 @@ async function tap(id){
  if(!r.ok)$('camnote').textContent='No se pudo cambiar: la cámara no responde.';
  setTimeout(loadCamera,600);
 }
-async function loadWg(){return;
- try{const d=await (await fetch('/admin/wg')).json();
-  $('wgbox').style.display=d.enabled?'block':'none'; if(!d.enabled)return;
-  const ago=s=>s===null?'nunca conectado':s<90?'conectado ahora':s<5400?'hace '+Math.round(s/60)+' min':s<172800?'hace '+Math.round(s/3600)+' h':'hace '+Math.round(s/86400)+' días';
-  $('wg').innerHTML=d.peers.length?d.peers.map(p=>`<div class="row"><span>${esc(p.name)} <small>${esc(p.ip)} · ${ago(p.seen)}</small></span><button class="s" style="padding:4px 10px" onclick="revokeWg('${p.id}')">Quitar</button></div>`).join(''):'<small>Ninguna app tiene túnel todavía: se crea sola al abrir la app en el wifi de casa.</small>';
- }catch(e){}
-}
-async function revokeWg(id){if(confirm('¿Quitar el acceso remoto de este dispositivo? Volverá a tenerlo al abrir la app en casa.')){await fetch('/wg/revoke',{method:'POST',body:JSON.stringify({id})});loadWg()}}
 // Live video (stops when the page is hidden so it does not keep the camera busy)
-let playing=false;
+let playing=false,autoplay=true,loaded=false;
 function liveUi(){$('playbtn').textContent=playing?'⏸ Parar':'▶ Reproducir';$('mutebtn').textContent=$('live').muted?'🔇 Sin sonido':'🔊 Con sonido'}
 let connT;
 function playLive(){const v=$('live');$('livemsg').textContent='';clearTimeout(connT);connT=setTimeout(()=>{if(playing&&v.readyState<3)$('livemsg').textContent='Conectando…'},Math.max(0,+(loadDelay||0))*1000);v.src='/admin/live.mp4?'+Date.now();v.play().catch(()=>{});playing=true;liveUi()}
 function stopLive(msg){const v=$('live');v.pause();v.removeAttribute('src');v.load();playing=false;$('livemsg').textContent=msg||'';liveUi()}
-function togglePlay(){playing?stopLive():playLive()}
+function togglePlay(){const on=!playing;autoplay=on;fetch('/admin/settings',{method:'POST',body:JSON.stringify({admin_autoplay:on?1:0})});on?playLive():stopLive()}
 function toggleMute(){const v=$('live');v.muted=!v.muted;liveUi()}
 $('live').addEventListener('playing',()=>{$('livemsg').textContent=''});
 $('live').addEventListener('error',()=>{if(playing)stopLive('Sin señal: otra vista abierta o la cámara no responde')});
 $('live').addEventListener('ended',()=>stopLive(adminMin>0?`Vídeo parado a los ${adminMin} min para no gastar. Pulsa Reproducir.`:'El vídeo se ha parado'));
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playing){stopLive();window._resume=true}}else if(window._resume){window._resume=false;playLive()}});
 window.addEventListener('pagehide',()=>{if(playing)stopLive()});
-async function toggleHome(){await fetch('/admin/settings',{method:'POST',body:JSON.stringify({home_mode:homeMode?0:1})});load()}
-async function saveScan(){const v=Number($('f_scan_seconds').value);const r=await fetch('/admin/settings',{method:'POST',body:JSON.stringify({scan_seconds:v})});if(!r.ok){alert('Entre 5 y 300 segundos')}load()}
 let pickId='';
 async function pickDevice(id){pickId=id;$('devpick').style.display='flex';loadDevices()}
 async function loadDevices(){
@@ -267,7 +276,7 @@ async function alias(id,cur){const v=prompt('Alias de este móvil (vacío = quit
 async function block(id,b){if(b&&!confirm('¿Bloquear este móvil? Dejará de recibir avisos, perderá el túnel y no podrá volver a pedirlo.'))return;await fetch('/phones',{method:'POST',body:JSON.stringify({id,blocked:b})});load()}
 async function phone(id,on){await fetch('/phones',{method:'POST',body:JSON.stringify({id,enabled:on})});load()}
 async function forget(id){if(confirm('¿Olvidar este móvil? Volverá a aparecer al abrir la app en casa.')){await fetch('/phones',{method:'POST',body:JSON.stringify({id,delete:true})});load()}}
-load();loadCamera();loadWg();playLive();setInterval(load,10000);setInterval(loadCamera,10000);setInterval(loadWg,30000);
+load().then(()=>{if(autoplay)playLive();else liveUi()});loadCamera();setInterval(load,10000);setInterval(loadCamera,10000);
 // Waits for the server to say something changed (another server, an app or this page) and refreshes at once
 (async function watch(){for(;;){try{const j=await (await fetch('/admin/wait?v='+rev)).json();if(j.v!==rev){await load()}}catch(e){await new Promise(r=>setTimeout(r,5000))}}})();
 </script></body></html>

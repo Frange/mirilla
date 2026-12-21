@@ -37,11 +37,15 @@ private class Field(val key: String, val label: String, val group: String, val c
 private val YES_NO = listOf("1" to "Sí", "0" to "No")
 private val QUALITY = listOf("stream0" to "HD", "stream1" to "SD")
 private val FIELDS = listOf(
-    Field("auto_home", "Avisos según haya móviles en casa", "Avisos", YES_NO),
-    Field("away_seconds", "Segundos sin señal para dar un móvil por fuera", "Avisos"),
     Field("quiet_seconds", "Segundos mínimos entre dos avisos", "Avisos"),
     Field("photo_delay_seconds", "Segundos de espera antes de la foto", "Avisos"),
     Field("photo_burst", "Fotos seguidas por aviso (se queda la más nítida)", "Avisos"),
+    Field("auto_home", "Avisos según haya móviles en casa", "Estados", YES_NO),
+    Field("scan_seconds", "Comprobar los móviles cada (segundos)", "Estados"),
+    Field("unsure_seconds", "Segundos sin respuesta para «En casa (¿?)»", "Estados"),
+    Field("away_seconds", "Segundos sin respuesta para darlo por desconectado (mín. 60)", "Estados"),
+    Field("recheck_after", "Segundos sin respuesta antes de insistirle", "Estados"),
+    Field("recheck_tries", "Preguntas seguidas al insistir", "Estados"),
     Field("snapshot_stream", "Calidad de la foto", "Vídeo", QUALITY),
     Field("clip_stream", "Calidad del vídeo", "Vídeo", QUALITY),
     Field("clip_seconds", "Segundos de vídeo (0 = no grabar)", "Vídeo"),
@@ -52,10 +56,13 @@ private val FIELDS = listOf(
     Field("corner_tilt_s", "Esquina: segundos hacia arriba", "Cámara"),
     Field("home_right_ms", "Base: derecha desde la esquina (ms)", "Cámara"),
     Field("home_down_ms", "Base: abajo desde la esquina (ms)", "Cámara"),
-    Field("keep_days", "Días que guarda las fotos (0 = siempre)", "Servidor"),
+    Field("keep_photo_days", "Servidor: días que se guardan las fotos (0 = siempre)", "Servidor"),
+    Field("keep_video_days", "Servidor: días que se guardan los vídeos (0 = siempre)", "Servidor"),
+    Field("immich_keep_photo_days", "Immich: días que se guardan las fotos (0 = siempre)", "Servidor"),
+    Field("immich_keep_video_days", "Immich: días que se guardan los vídeos (0 = siempre)", "Servidor"),
     Field("takeover_after_seconds", "Segundos antes de tomar el relevo", "Servidor"),
 )
-private val TABS = listOf("Avisos", "Vídeo", "Cámara", "Servidor")
+private val TABS = listOf("Avisos", "Estados", "Vídeo", "Cámara", "Servidor")
 
 /** Modo depuración: primero los móviles (quién está en casa y cómo se conectó), luego los parámetros por pestañas. */
 @Composable

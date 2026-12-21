@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -57,18 +55,6 @@ fun PhoneList(alerts: Alerts) {
             TextButton(enabled = !scanning, onClick = { scope.launch { scanning = true; runCatching { alerts.scan() }; load(); scanning = false } }) {
                 Text(if (scanning) "Comprobando…" else "Actualizar ahora")
             }
-        }
-        // Cada cuántos segundos comprueban los servidores qué móviles hay en casa (igual para todos)
-        var scanSecs by remember { mutableStateOf("") }
-        var scanEdited by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { runCatching { alerts.options() }.getOrNull()?.get("scan_seconds")?.let { scanSecs = it } }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                scanSecs, { scanSecs = it.filter { ch -> ch.isDigit() }.take(3); scanEdited = true }, Modifier.weight(1f),
-                label = { Text("Comprobar cada (segundos)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            TextButton(enabled = scanEdited && scanSecs.isNotBlank(), onClick = { scope.launch { if (alerts.setOptions(mapOf("scan_seconds" to scanSecs))) scanEdited = false } }) { Text("Guardar") }
         }
         when (val list = phones) {
             null -> Text("Buscando los servidores de casa…", style = MaterialTheme.typography.bodySmall)

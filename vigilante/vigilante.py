@@ -36,7 +36,7 @@ EVENT_DP = "127"  # event_linkage: type of the last detection ("motion" or "huma
 TITLES = {"motion": "Se ha detectado movimiento", "human": "Se ha detectado una persona"}
 
 
-VERSION = "1.28.0"
+VERSION = "1.33.3"
 
 # Settings the admin page may change; they are saved in options.json next to config.json (the copy of the last version is options.json.bak)
 EDITABLE = {
@@ -44,7 +44,10 @@ EDITABLE = {
     "quiet_seconds": ("int", 0, 3600),
     "photo_delay_seconds": ("int", 0, 30),
     "clip_seconds": ("int", 0, 300),
-    "keep_days": ("int", 0, 3650),
+    "keep_photo_days": ("int", 0, 3650),
+    "keep_video_days": ("int", 0, 3650),
+    "immich_keep_photo_days": ("int", 0, 3650),
+    "immich_keep_video_days": ("int", 0, 3650),
     "takeover_after_seconds": ("int", 20, 3600),
     "snapshot_stream": ("choice", ("stream0", "stream1"), None),
     "clip_stream": ("choice", ("stream0", "stream1"), None),
@@ -55,11 +58,16 @@ EDITABLE = {
     "home_down_ms": ("int", 0, 30000),
     "remote_view_minutes": ("int", 0, 120),
     "admin_view_minutes": ("int", 0, 120),
+    "admin_autoplay": ("int", 0, 1),
     "loading_delay_seconds": ("int", 0, 60),
     "auto_home": ("int", 0, 1),
-    "away_seconds": ("int", 10, 3600),
+    "away_seconds": ("int", 60, 3600),
     "scan_seconds": ("int", 5, 300),
+    "unsure_seconds": ("int", 5, 600),
+    "recheck_after": ("int", 3, 120),
+    "recheck_tries": ("int", 2, 30),
     "test_until": ("int", 0, 4102444800),
+    "force_home_until": ("int", 0, 4102444800),
     "photo_burst": ("int", 1, 6),
     "immich_photos": ("int", 0, 1),
     "immich_videos": ("int", 0, 1),
@@ -77,7 +85,7 @@ CAMERA_TILES = {"privacy": (105, "bool"), "tracking": (161, "bool"), "sensitivit
                 "night": (108, "cycle3"), "motion": (134, "bool"), "people": (170, "bool"), "record": (150, "bool"), "indicator": (101, "bool"), "wdr": (107, "bool")}
 
 # Shared by all servers (kept the same everywhere); the rest (name, video length, days kept...) depends on each machine
-SYNC_KEYS = ("quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "scan_seconds", "test_until", "photo_burst", "immich_photos", "immich_videos")
+SYNC_KEYS = ("unsure_seconds", "recheck_after", "recheck_tries", "admin_autoplay", "force_home_until", "quiet_seconds", "photo_delay_seconds", "snapshot_stream", "clip_stream", "home_mode", "corner_pan_s", "corner_tilt_s", "home_right_ms", "home_down_ms", "remote_view_minutes", "admin_view_minutes", "loading_delay_seconds", "auto_home", "away_seconds", "scan_seconds", "test_until", "photo_burst", "immich_photos", "immich_videos")
 
 
 _SAVE_LOCK = threading.Lock()
@@ -151,7 +159,11 @@ def load_config(path):
     cfg.setdefault("admin_port", 8081)       # a second port with the same server, easy to remember for the admin page (0 = off)
     cfg.setdefault("name", "casa")            # shown in the notification: which server sent it
     cfg.setdefault("photos_dir", str(HERE / "fotos"))
-    cfg.setdefault("keep_days", 90)           # 0 = never delete
+    old_keep = cfg.get("keep_days", 90)  # one setting used to cover photos and videos alike
+    cfg.setdefault("keep_photo_days", old_keep)  # days photos stay on this server (0 = never delete)
+    cfg.setdefault("keep_video_days", old_keep)  # days videos stay on this server (0 = never delete)
+    cfg.setdefault("immich_keep_photo_days", 0)  # days photos Mirilla uploaded stay in Immich (0 = never; deleted ones go to Immich's trash)
+    cfg.setdefault("immich_keep_video_days", 0)  # same for videos
     cfg.setdefault("photo_delay_seconds", 2)  # wait this long after the detection before taking the photo
     cfg.setdefault("quiet_seconds", 60)       # minimum time between alerts
     cfg.setdefault("snapshot_stream", "stream0")
@@ -159,13 +171,19 @@ def load_config(path):
     cfg.setdefault("home_mode", 0)
     cfg.setdefault("photo_burst", 3)  # photos taken one second apart; only the sharpest is kept, sent and uploaded (1 = just one)
     cfg.setdefault("auto_home", 1)  # alerts follow presence: any phone at home -> Home mode ON, nobody at home -> OFF
+    cfg.setdefault("unsure_seconds", 30)  # silence before a phone shows "At home (?)"
+    cfg.setdefault("recheck_after", 8)  # silence before the server insists asking a phone
+    cfg.setdefault("recheck_tries", 12)  # how many questions that insistence makes
     cfg.setdefault("scan_seconds", 10)  # how often both servers check which phones are at home
-    cfg.setdefault("away_seconds", 40)  # seconds without any sign of a phone (ping or app) before it counts as away
+    cfg.setdefault("away_seconds", 90)
+    cfg["away_seconds"] = max(60, int(cfg["away_seconds"]))  # seconds without any sign of a phone (ping or app) before it counts as away
+    cfg.setdefault("force_home_until", 0)  # "at home" forced (no alerts) until this epoch second
     cfg.setdefault("test_until", 0)  # test mode (alerts forced ON) until this epoch second
     cfg.setdefault("corner_pan_s", 13)      # seconds the app turns left / up to reach the top-left corner
     cfg.setdefault("corner_tilt_s", 5)
     cfg.setdefault("home_right_ms", 5900)   # base position: time to the right of the top-left corner...
     cfg.setdefault("home_down_ms", 6500)    # ...and downwards; the app reads these
+    cfg.setdefault("admin_autoplay", 1)  # whether the admin pages start the live video when opened (the Stop / Play button sets it for both)
     cfg.setdefault("admin_view_minutes", 5)   # the admin page stops its live video after this many minutes (0 = no limit)
     cfg.setdefault("loading_delay_seconds", 5)  # the "Connecting…" message shows only after this many seconds without video
     cfg.setdefault("remote_view_minutes", 5)  # video limit when the app is away from home (0 = no limit)
@@ -230,12 +248,15 @@ class Tokens:
 
     def set_field(self, ident, key, value, stamp=True):
         with self.lock:
+            changed = False
             for t, e in self.items.items():
                 if self.ident(t) == ident and e.get(key) != value:
                     e[key] = value
+                    changed = True
                     if stamp:
                         e["changed"] = time.time()
-            self._save()
+            if changed:  # the apps ask every few seconds: no need to rewrite the file each time
+                self._save()
 
     def get_field(self, ident, key, default=None):
         with self.lock:
@@ -346,6 +367,31 @@ class Immich:
         asset = r.json()["id"]
         requests.put(f"{self.url}/api/albums/{self._album()}/assets", headers=self.headers, json={"ids": [asset]}, timeout=15).raise_for_status()
 
+    def purge(self, photo_days, video_days):
+        """Sends to Immich's trash the photos / videos this program uploaded (its own album, its own device id) that are older than the given days (0 = keep)."""
+        r = requests.get(f"{self.url}/api/albums/{self._album()}", headers=self.headers, timeout=30)
+        r.raise_for_status()
+        now = datetime.datetime.now(datetime.timezone.utc)
+        old = []
+        album = r.json()
+        if "assets" not in album:
+            raise RuntimeError("this Immich version does not list the album's assets")
+        for a in album["assets"]:
+            if a.get("deviceId") != "mirilla" or not str(a.get("deviceAssetId", "")).startswith("mirilla-"):
+                continue  # never touch anything somebody else put in the album
+            try:
+                taken = datetime.datetime.fromisoformat(str(a.get("fileCreatedAt", "")).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if taken.tzinfo is None:
+                taken = taken.replace(tzinfo=datetime.timezone.utc)
+            days = video_days if str(a.get("type", "")).upper() == "VIDEO" else photo_days
+            if days and taken < now - datetime.timedelta(days=days):
+                old.append(a["id"])
+        for i in range(0, len(old), 100):
+            requests.delete(f"{self.url}/api/assets", headers=self.headers, json={"ids": old[i:i + 100], "force": False}, timeout=60).raise_for_status()
+        return len(old)
+
 
 class Wg:
     """Remote access for the apps: gives each app that registered at home its own peer in the WireGuard container.
@@ -362,7 +408,7 @@ class Wg:
         self._pub = None
 
     def _save(self):
-        self.store.write_text(json.dumps(self.peers, indent=2), encoding="utf-8")
+        write_atomic(self.store, json.dumps(self.peers, indent=2))
 
     def _wg(self, *args):
         c = self.cfg
@@ -449,6 +495,26 @@ class Wg:
             self._save()
 
     def listing(self):
+        """The tunnels and when each was last used. Asking WireGuard can take seconds (Docker), so the answer is kept
+        for a while and refreshed in the background: the admin page never waits for it."""
+        age = time.time() - getattr(self, "_listed_at", 0)
+        if age > 15 and not getattr(self, "_listing_busy", False):
+            self._listing_busy = True
+
+            def refresh():
+                try:
+                    self._listed = self._listing()
+                    self._listed_at = time.time()
+                finally:
+                    self._listing_busy = False
+            worker = threading.Thread(target=refresh, daemon=True)
+            worker.start()
+            if not hasattr(self, "_listed"):
+                worker.join(12)  # the very first time there is nothing to show yet
+        fresh = time.time() - getattr(self, "_listed_at", time.time())
+        return [dict(p, seen=None if p["seen"] is None else int(p["seen"] + fresh)) for p in getattr(self, "_listed", [])]
+
+    def _listing(self):
         try:
             shakes = {}
             for line in self._wg("show", self.interface, "latest-handshakes").splitlines():
@@ -464,7 +530,7 @@ class Wg:
         except Exception:
             ends = {}
         now = time.time()
-        return [{"id": self.ident(p["pub"]), "name": p.get("name", ""), "ip": p["ip"], "from": ends.get(p["pub"], ""),
+        return [{"id": self.ident(p["pub"]), "name": p.get("name", ""), "phone": p.get("phone", ""), "ip": p["ip"], "from": ends.get(p["pub"], ""),
                  "seen": int(now - shakes[p["pub"]]) if shakes.get(p["pub"]) else None}
                 for p in self.peers if not p.get("deleted")]
 
@@ -493,7 +559,14 @@ class Vigilante:
         self.phone_ips = {}   # phone id -> last LAN address it was seen at (kept in data/presence.json)
         self.last_home = {}   # phone id -> last time it showed a sign of life at home (app call or ping)
         self.phone_macs = {}  # phone id -> hardware address (so a phone is found again even if the router gives it another IP)
+        self.link_t = {}      # phone id -> when its address / hardware address was last learnt (the newest link wins between servers)
+        self.scan_lock = threading.Lock()      # one presence check at a time
+        self.presence_lock = threading.Lock()
         self._sweep_at = 0
+        self.gone = {}  # phone id -> when a thorough check found it missing
+        self.peer_gone = {}   # the same, as found by the other server
+        self.peer_seen = 0    # when the other server last answered a sync
+        self.mac_first = {}  # hardware address -> when it was first seen on the network
         self.scan_done = 0    # when the last presence check finished
         self.conn = {}        # phone id -> {"t": last time it talked to a server, "how": "Wifi de casa" | "Túnel · server"}
         self.pstate = {}      # phone id -> "home" | "tunnel" | "away" (to notice changes)
@@ -503,6 +576,8 @@ class Vigilante:
             saved = json.loads(self.presence_file.read_text(encoding="utf-8"))
             self.phone_ips, self.conn, self.last_home = saved.get("ips", {}), saved.get("conn", {}), saved.get("home", {})
             self.phone_macs = saved.get("macs", {})
+            self.mac_first = saved.get("first", {})
+            self.link_t = saved.get("link", {})
         except Exception:
             pass
         self.home_busy = 0
@@ -557,7 +632,7 @@ class Vigilante:
                 data["thumb"] = thumb  # a tiny copy inside the push, so the phone shows something even away from home
         self.recent = (self.recent + [data])[-KEEP_EVENTS:]
         try:
-            self.events_file.write_text(json.dumps([{k: x for k, x in e.items() if k != "thumb"} for e in self.recent], ensure_ascii=False), encoding="utf-8")
+            write_atomic(self.events_file, json.dumps([{k: x for k, x in e.items() if k != "thumb"} for e in self.recent], ensure_ascii=False))
         except Exception as e:
             log.warning("Could not save the alert list: %s", e)
         self.notify(data)
@@ -710,25 +785,41 @@ class Vigilante:
         try:
             self.presence_file.parent.mkdir(parents=True, exist_ok=True)
             with _SAVE_LOCK:
-                write_atomic(self.presence_file, json.dumps({"ips": self.phone_ips, "conn": self.conn, "home": self.last_home, "macs": self.phone_macs}))
+                write_atomic(self.presence_file, json.dumps({"ips": self.phone_ips, "conn": self.conn, "home": self.last_home, "macs": self.phone_macs, "first": self.mac_first, "link": self.link_t}))
             self._presence_saved = time.time()
         except Exception as e:
             log.warning("Could not save the presence data: %s", e)
 
+    def set_link(self, who, ip=None, mac=None, t=None):
+        """Records where a phone is (address and / or hardware address) and when that was learnt."""
+        if ip:
+            self.phone_ips[who] = ip
+        if mac:
+            for other, m in list(self.phone_macs.items()):
+                if m == mac and other != who:
+                    self.phone_macs.pop(other, None)  # a hardware address belongs to one phone only
+            self.phone_macs[who] = mac
+        self.link_t[who] = t or time.time()
+        self._save_presence()
+
     def remember_ip(self, who, ip):
         changed = self.phone_ips.get(who) != ip
-        if changed:
-            self.phone_ips[who] = ip
+        mac = None
         if changed or who not in self.phone_macs:
-            mac = next((m for i, m, _ in self.neighbour_list() if i == ip), "")
-            if mac:
-                self.phone_macs[who] = mac
-                changed = True
-        if changed:
-            self._save_presence()
+            mac = self.arp_probe(ip) or next((m for i, m, _ in self.neighbour_list() if i == ip), "")
+        if changed or (mac and mac != self.phone_macs.get(who)):
+            self.set_link(who, ip, mac or None)
+
+    def is_lan(self, ip):
+        """True if the address is a device of the home Wi-Fi itself (not a server: a phone on a tunnel reaches us from the machine that hosts it)."""
+        me = self.cfg.get("public_url", "").split("//")[-1].split(":")[0]
+        hosts = {me, "127.0.0.1"}
+        for peer in self.cfg.get("peers", []):
+            hosts.add(str(peer.get("url", peer) if isinstance(peer, dict) else peer).split("//")[-1].split(":")[0])
+        return ip.startswith(me.rsplit(".", 1)[0] + ".") and ip not in hosts
 
     @staticmethod
-    def arp_probe(ip):
+    def arp_probe(ip, tries=4):
         """Asks the network "who has this address?" and returns the hardware address that answers: '' if nobody does,
         None if this machine cannot do it. An ARP answer comes from the phone's Wi-Fi chip even when it ignores pings."""
         try:
@@ -739,13 +830,16 @@ class Vigilante:
             try:
                 import ctypes
                 mac, size = ctypes.create_string_buffer(6), ctypes.c_ulong(6)
-                done = ctypes.windll.iphlpapi.SendARP(ctypes.windll.ws2_32.inet_addr(ip.encode()), 0, mac, ctypes.byref(size))
-                return mac.raw[:6].hex(":") if done == 0 else ""
+                for _ in range(max(2, tries // 3)):  # a sleeping phone often misses the first question
+                    size = ctypes.c_ulong(6)
+                    if ctypes.windll.iphlpapi.SendARP(ctypes.windll.ws2_32.inet_addr(ip.encode()), 0, mac, ctypes.byref(size)) == 0:
+                        return mac.raw[:6].hex(":")
+                return ""
             except Exception:
                 return None
-        for cmd in (["arping", "-c", "1", "-w", "1", ip], ["sudo", "-n", "arping", "-c", "1", "-w", "1", ip]):
+        for cmd in (["arping", "-f", "-c", str(tries), "-w", str(tries), ip], ["sudo", "-n", "arping", "-f", "-c", str(tries), "-w", str(tries), ip]):
             try:
-                done = subprocess.run(cmd, capture_output=True, text=True, timeout=6)
+                done = subprocess.run(cmd, capture_output=True, text=True, timeout=tries + 6)
             except Exception:
                 return None
             text = done.stdout + done.stderr
@@ -755,9 +849,9 @@ class Vigilante:
             return found.group(1).lower() if found else ""
         return None
 
-    def answers(self, i, ip):
+    def answers(self, i, ip, tries=4):
         """True if the phone is at this address: its own hardware address answers (not another device that took the address)."""
-        mac = self.arp_probe(ip)
+        mac = self.arp_probe(ip, tries)
         if mac is None:
             return self.ping(ip)  # no ARP possible here: a ping will do
         if not mac:
@@ -766,8 +860,7 @@ class Vigilante:
         if known and mac != known:
             return False
         if not known:
-            self.phone_macs[i] = mac
-            self._save_presence()
+            self.set_link(i, mac=mac)
         return True
 
     @staticmethod
@@ -845,6 +938,9 @@ class Vigilante:
                 pass
         return False
 
+    def force_left(self):
+        return max(0, int(float(self.cfg.get("force_home_until", 0)) - time.time()))
+
     def test_left(self):
         return max(0, int(float(self.cfg.get("test_until", 0)) - time.time()))
 
@@ -852,7 +948,11 @@ class Vigilante:
         """A phone is at home while it showed a sign of life at home lately and was not seen outside more recently."""
         now = now or time.time()
         t = self.last_home.get(i, 0)
-        if now - t >= float(self.cfg.get("away_seconds", 40)):
+        if now - t >= float(self.cfg.get("away_seconds", 90)):
+            return False
+        # Left before that time is up: only when both servers asked insistently and got nothing (one alone may just not reach the phone)
+        alone = not self.cfg.get("peers") or now - self.peer_seen > 120
+        if self.gone.get(i, 0) > t and (alone or self.peer_gone.get(i, 0) > t):
             return False
         c = self.conn.get(i)
         return not (c and not str(c.get("how", "")).startswith("Wifi") and float(c.get("t", 0)) > t)
@@ -868,7 +968,7 @@ class Vigilante:
             t = float(c.get("t", 0))
             when = "" if not t else (datetime.datetime.fromtimestamp(t).strftime("hoy %H:%M") if datetime.date.fromtimestamp(t) == datetime.date.today() else datetime.datetime.fromtimestamp(t).strftime("%d/%m %H:%M"))
             silent = int(now - self.last_home.get(i, 0)) if home else 0
-            rows.append(dict(p, checked=int(now - self.scan_done) if self.scan_done else -1, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 40)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
+            rows.append(dict(p, checked=int(now - self.scan_done) if self.scan_done else -1, home=home, silent=silent, left=max(0, int(float(self.cfg.get("away_seconds", 90)) - silent)) if home else 0, how=c.get("how", ""), t=int(t), when=when, ip=self.phone_ips.get(i, ""),
                              mac=self.phone_macs.get(i, ""), now=bool(home and now - self.last_home.get(i, 0) < 30)))
         return rows
 
@@ -882,7 +982,14 @@ class Vigilante:
             except Exception as e:
                 log.warning("Could not notify a debug phone: %s", e)
 
-    def scan_once(self):
+    def scan_once(self, fresh=0):
+        """One presence check at a time; a request that arrives while one runs waits for it and, if `fresh`, takes its result."""
+        with self.scan_lock:
+            if fresh and time.time() - self.scan_done < fresh:
+                return
+            self._scan()
+
+    def _scan(self):
         """Both servers ping every known phone address and keep the freshest sign of life (they share it)."""
         now = time.time()
         failing = []
@@ -904,7 +1011,7 @@ class Vigilante:
                 failing.append(i)
         # A phone that does not answer a ping may still be there (it ignores pings while asleep, or the router gave it another address):
         # its hardware address in the neighbour table says so
-        if failing and now - self._sweep_at > 30 and any(i in self.phone_macs for i in failing):
+        if failing and now - self._sweep_at > 20:
             self._sweep_at = now
             self.sweep()
             table = self.neighbour_list()
@@ -921,12 +1028,73 @@ class Vigilante:
                         self.last_home[i] = time.time()
                         self.note_conn(i, "Wifi de casa")
                     break
+        # Still silent: ask insistently for a few seconds. A phone on the Wi-Fi answers some of those, even asleep; one that left does not
+        doubt = [(i, self.phone_ips[i]) for i in failing if i in self.phone_ips and self.is_home(i) and time.time() - self.last_home.get(i, 0) > int(self.cfg.get("recheck_after", 8))]
+        if doubt:
+            with ThreadPoolExecutor(8) as pool:
+                again = list(pool.map(lambda t: self.answers(t[0], t[1], int(self.cfg.get("recheck_tries", 12))), doubt))
+            for (i, ip), alive in zip(doubt, again):
+                if alive:
+                    self.last_home[i] = time.time()
+                    self.note_conn(i, "Wifi de casa", self.last_home[i])
+                else:
+                    self.gone[i] = time.time()
+                    log.info("Phone %s does not answer here", i)
+            if any(not alive for alive in again):
+                threading.Thread(target=self.sync_once, daemon=True).start()  # the other server's verdict is needed too
+        self._auto_pair(failing)
         self.scan_done = time.time()
+
+    def _auto_pair(self, failing):
+        """Links a phone to its hardware address on its own: a phone that is not found (it never had an address, or it came
+        back with a new random one) takes the only unclaimed phone-like address that showed up after it was last seen."""
+        now = time.time()
+        table = self.neighbour_list()
+        seeding = not self.mac_first
+        news = False
+        for ip, m, state in table:
+            if m not in self.mac_first:
+                self.mac_first[m] = 0 if seeding else now
+                news = True
+        if news:
+            self._save_presence()
+        lost = [i for i in failing if not self.is_home(i, now)]
+        if not lost:
+            return
+        owned = set(self.phone_macs.values())
+        cands = []
+        for ip, m, state in table:
+            try:
+                phone_like = bool(int(m[:2], 16) & 2)  # phones use a random (locally administered) address
+            except ValueError:
+                phone_like = False
+            if phone_like and m not in owned:
+                cands.append((ip, m))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(8) as pool:
+            alive = list(pool.map(lambda c: self.arp_probe(c[0]) == c[1], cands))
+        cands = [c for c, ok in zip(cands, alive) if ok]
+        for i in lost:
+            since = self.last_home.get(i, 0) - 120 if i in self.phone_macs else -1
+            mine = [c for c in cands if self.mac_first.get(c[1], 0) > since]
+            others = [o for o in lost if o != i and any(self.mac_first.get(c[1], 0) > (self.last_home.get(o, 0) - 120 if o in self.phone_macs else -1) for c in mine)]
+            if len(mine) == 1 and not others:
+                ip, m = mine[0]
+                self.set_link(i, ip, m)
+                self.last_home[i] = time.time()
+                self.note_conn(i, "Wifi de casa")
+                log.info("Phone %s paired with %s (%s)", i, m, ip)
+                threading.Thread(target=self.sync_once, daemon=True).start()  # the other server takes the same link
+                return
 
     def presence_once(self, first=False):
         """Home mode (no alerts) while any phone is at home; alerts on when nobody is. Test mode forces alerts on."""
         if not self.cfg.get("auto_home") or not self.active.is_set():
             return
+        with self.presence_lock:
+            self._presence(first)
+
+    def _presence(self, first):
         now = time.time()
         rows = [p for p in self.tokens.listing() if p["id"] in self.phone_ips]
         counted = [p["id"] for p in rows if p["enabled"] and not p["blocked"] and p["kind"] != "desktop"]  # computers do not count as someone at home
@@ -949,15 +1117,16 @@ class Vigilante:
             log.info("%s %s", p["alias"] or p["name"], what)
         present = [i for i in counted if self.is_home(i, now)]
         test = self.test_left() > 0
-        if not counted and not test:
+        forced = self.force_left() > 0
+        if not counted and not test and not forced:
             return  # nothing to decide with
-        want = 0 if test else int(bool(present))
+        want = 0 if test else int(bool(present) or forced)
         if want != int(self.cfg.get("home_mode", 0)):
             self.cfg["home_mode"] = want
             self.cfg["_updated"] = time.time()
             save_options(self.cfg)
             threading.Thread(target=self.sync_once, daemon=True).start()
-            log.info("Home mode %s automatically (%s)", "ON" if want else "OFF", "test mode" if test else f"{len(present)} phone(s) at home")
+            log.info("Home mode %s automatically (%s)", "ON" if want else "OFF", "test mode" if test else ("forced" if forced and not present else f"{len(present)} phone(s) at home"))
 
     def presence_loop(self):
         first = True
@@ -974,13 +1143,7 @@ class Vigilante:
     def net_view(self):
         """What this server sees: the phones that asked it something lately and its own tunnel devices."""
         now = time.time()
-        lan = self.cfg.get("public_url", "").split("//")[-1].split(":")[0].rsplit(".", 1)[0] + "."
-        # A phone that comes through a tunnel reaches us from the machine that hosts it (this one, via Docker, or the other server),
-        # never from its own address: those sources are not the home Wi-Fi even though they sit in the same /24
-        hosts = {self.cfg.get("public_url", "").split("//")[-1].split(":")[0]}
-        for peer in self.cfg.get("peers", []):
-            hosts.add(str(peer.get("url", peer) if isinstance(peer, dict) else peer).split("//")[-1].split(":")[0])
-        origins = {k: {"ip": ip, "age": int(now - t), "lan": ip.startswith(lan) and ip not in hosts and ip != "127.0.0.1"} for k, (ip, t) in self.origins.items() if now - t < 3600}
+        origins = {k: {"ip": ip, "age": int(now - t), "lan": self.is_lan(ip)} for k, (ip, t) in list(self.origins.items()) if now - t < 3600}
         return {"server": self.cfg["name"], "origins": origins, "wg": self.wg.listing() if self.wg else []}
 
     def net_all(self):
@@ -1130,7 +1293,7 @@ class Vigilante:
 
     # ---- keeping both servers the same -----------------------------------------------------------
     def sync_payload(self):
-        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips, "conn": self.conn, "home": self.last_home, "macs": self.phone_macs}
+        return {"updated": self.cfg["_updated"], "settings": {k: self.cfg[k] for k in SYNC_KEYS if self.cfg.get(k) is not None}, "phones": self.tokens.export(), "ips": self.phone_ips, "conn": self.conn, "home": self.last_home, "macs": self.phone_macs, "link": self.link_t, "gone": self.gone}
 
     def merge_from_peer(self, body):
         """Adopts the newer of the two versions of the shared settings, and the newest data of each phone."""
@@ -1142,12 +1305,29 @@ class Vigilante:
                     self.cfg["_updated"] = float(body["updated"])
                     save_options(self.cfg)
                     log.info("Shared settings updated from the other server: %s", ", ".join(sorted(clean)))
-            for who, ip in (body.get("ips") or {}).items():
-                if who not in self.phone_ips and len(str(who)) <= 20:
-                    self.remember_ip(who, str(ip))
-            for who, mac in (body.get("macs") or {}).items():
-                if who not in self.phone_macs and len(str(who)) <= 20 and len(str(mac)) <= 17:
-                    self.phone_macs[who] = str(mac)
+            self.peer_seen = time.time()
+            self.peer_gone = {str(k): float(v) for k, v in (body.get("gone") or {}).items() if len(str(k)) <= 20}
+            # Where each phone is: the link learnt last wins, so a phone that came back with another address is known by both servers
+            ips, macs, links = body.get("ips") or {}, body.get("macs") or {}, body.get("link") or {}
+            for who in set(ips) | set(macs):
+                if len(str(who)) > 20:
+                    continue
+                theirs = float(links.get(who, 0))
+                missing = who not in self.phone_ips or (who in macs and who not in self.phone_macs)
+                if not missing and theirs <= float(self.link_t.get(who, 0)):
+                    continue
+                ip, mac = str(ips.get(who, "")), str(macs.get(who, "")).lower()
+                try:
+                    ipaddress.ip_address(ip)
+                except ValueError:
+                    ip = ""
+                if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+                    mac = ""
+                if not ip and not mac:
+                    continue
+                newer = theirs > float(self.link_t.get(who, 0))
+                self.set_link(who, ip if (newer or who not in self.phone_ips) else None, mac if (newer or who not in self.phone_macs) else None,
+                              max(theirs, float(self.link_t.get(who, 0))) or None)
             for who, c in (body.get("conn") or {}).items():
                 if len(str(who)) <= 20 and isinstance(c, dict) and float(c.get("t", 0)) > float((self.conn.get(who) or {}).get("t", 0)):
                     self.conn[who] = {"t": float(c["t"]), "how": str(c.get("how", ""))[:40]}
@@ -1203,16 +1383,35 @@ class Vigilante:
     # ---- housekeeping -------------------------------------------------------------------------
     def cleanup(self):
         while True:
-            days = self.cfg["keep_days"]
-            if days:
-                limit = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
-                for folder in self.photos.iterdir():
-                    if folder.is_dir() and folder.name < limit:
-                        for f in folder.glob("*"):
-                            f.unlink(missing_ok=True)
-                        folder.rmdir()
-                        log.info("Deleted old photos: %s", folder.name)
+            try:
+                self._cleanup_files()
+            except Exception as e:
+                log.warning("Cleanup failed: %s", e)
+            ip, iv = int(self.cfg.get("immich_keep_photo_days", 0)), int(self.cfg.get("immich_keep_video_days", 0))
+            if (ip or iv) and self.immich and self.active.is_set():
+                try:
+                    n = self.immich.purge(ip, iv)
+                    if n:
+                        log.info("Immich: %s old photo(s)/video(s) sent to the trash", n)
+                except Exception as e:
+                    log.warning("Immich cleanup failed: %s", e)
             time.sleep(6 * 3600)
+
+    def _cleanup_files(self):
+        photo_days, video_days = int(self.cfg["keep_photo_days"]), int(self.cfg["keep_video_days"])
+        if not (photo_days or video_days):
+            return
+        today = datetime.date.today()
+        for folder in self.photos.iterdir():
+            if not folder.is_dir() or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", folder.name) or folder.name >= today.isoformat():
+                continue  # only the day folders this program made, and never today's (an alert may be writing to it)
+            for f in folder.glob("*"):
+                days = video_days if f.suffix.lower() == ".mp4" else photo_days
+                if days and folder.name < (today - datetime.timedelta(days=days)).isoformat():
+                    f.unlink(missing_ok=True)
+            if not any(folder.iterdir()):
+                folder.rmdir()
+                log.info("Deleted old day folder: %s", folder.name)
 
 
 SCRAMBLE_KEY = b"mirilla-home-v1"
@@ -1298,7 +1497,7 @@ def make_handler(app):
                     app.origins[who] = (self.client_address[0], time.time())  # where this phone is connecting from right now
                     if app.tokens.get_field(who, "blocked"):
                         return self.send_error(403)
-                    if app.net_view()["origins"].get(who, {}).get("lan"):
+                    if app.is_lan(self.client_address[0]):
                         app.remember_ip(who, self.client_address[0])
                         app.last_home[who] = time.time()
                         app.note_conn(who, "Wifi de casa")
@@ -1307,7 +1506,7 @@ def make_handler(app):
                     debug = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("dbg", [""])[0] == "1"
                     app.tokens.set_field(who, "debug", debug, stamp=False)
                 return self.reply(200, json.dumps({"ok": True, "active": app.active.is_set(), "phones": len(app.tokens.all()), "version": VERSION,
-                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "test_left": app.test_left(), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
+                                                                  "home_mode": int(app.cfg.get("home_mode", 0)), "test_left": app.test_left(), "force_left": app.force_left(), "immich": int(bool(app.immich)), "remote": int(bool(app.wg)), "corner_pan_s": int(app.cfg.get("corner_pan_s", 13)), "corner_tilt_s": int(app.cfg.get("corner_tilt_s", 5)), "home_right_ms": int(app.cfg.get("home_right_ms", 5900)), "home_down_ms": int(app.cfg.get("home_down_ms", 6500)), "remote_view_minutes": int(app.cfg.get("remote_view_minutes", 5)), "loading_delay_seconds": int(app.cfg.get("loading_delay_seconds", 5)),
                                                                   "immich_photos": int(app.cfg.get("immich_photos", 1)), "immich_videos": int(app.cfg.get("immich_videos", 1))}).encode())
             if self.path == "/phones":
                 return self.reply(200, json.dumps(app.phone_rows()).encode())
@@ -1339,7 +1538,7 @@ def make_handler(app):
                 settings = {k: app.cfg.get(k, "") for k in EDITABLE}
                 status = {"name": app.cfg["name"], "active": app.active.is_set(), "standby": bool(app.cfg.get("standby_for")),
                           "phones": len(app.tokens.all()), "version": VERSION, "rev": app.fingerprint(),
-                          "test_left": app.test_left(), "home_mode": int(app.cfg.get("home_mode", 0)),
+                          "test_left": app.test_left(), "force_left": app.force_left(), "home_mode": int(app.cfg.get("home_mode", 0)),
                           "at_home": [p["alias"] or p["name"] for p in app.phone_rows() if p["home"] and p["kind"] != "desktop"]}
                 events = [{k: v for k, v in e.items() if k != "thumb"} for e in app.recent[-KEEP_EVENTS:]]
                 return self.reply(200, json.dumps({"settings": settings, "status": status, "events": events,
@@ -1355,6 +1554,16 @@ def make_handler(app):
         def do_POST(self):
             if not self.allowed():
                 return
+            try:
+                self.post()
+            except (ValueError, TypeError, AttributeError) as e:  # not JSON, or not the kind of value expected
+                log.warning("Bad request to %s: %s", self.path.split("?")[0], e)
+                try:
+                    self.send_error(400)
+                except Exception:
+                    pass
+
+        def post(self):
             if self.path in ("/register", "/unregister"):
                 body = self.json_body()
                 token = str(body.get("token", ""))
@@ -1446,17 +1655,16 @@ def make_handler(app):
                 if mac and not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
                     return self.send_error(400)
                 if mac:
-                    app.phone_macs[who] = mac
                     try:
                         ipaddress.ip_address(ip)
-                        app.phone_ips[who] = ip
                     except ValueError:
-                        pass
+                        ip = None
+                    app.set_link(who, ip, mac)
                     app.last_home[who] = time.time()
                     app.note_conn(who, "Wifi de casa")
                 else:
                     app.phone_macs.pop(who, None)
-                app._save_presence()
+                    app.set_link(who)
                 threading.Thread(target=app.sync_once, daemon=True).start()
                 return self.reply(200, b"{}")
             if self.path.startswith("/admin/scan"):
@@ -1465,7 +1673,7 @@ def make_handler(app):
                     for peer in app.cfg.get("peers", []):
                         threading.Thread(target=lambda u=peer: requests.post(u.rstrip("/") + "/admin/scan?local=1", timeout=15), daemon=True).start()
                 try:
-                    app.scan_once()
+                    app.scan_once(fresh=3)
                     app.presence_once()
                 except Exception as e:
                     log.warning("Manual presence check failed: %s", e)
@@ -1474,6 +1682,13 @@ def make_handler(app):
                 body = self.json_body()
                 if "test_mode" in body:  # test mode lasts 30 minutes, then presence decides again
                     body["test_until"] = int(time.time()) + 1800 if body.pop("test_mode") else 0
+                    if body["test_until"]:
+                        body["force_home_until"] = 0
+                if "force_home" in body:  # "at home" for N minutes whatever the phones say (0 cancels)
+                    minutes = max(0, min(int(body.pop("force_home") or 0), 1440))
+                    body["force_home_until"] = int(time.time()) + minutes * 60 if minutes else 0
+                    if minutes:
+                        body["test_until"] = 0
                 clean, error = validate_settings(body)
                 if error:
                     return self.reply(400, json.dumps({"error": error}).encode())
@@ -1483,7 +1698,7 @@ def make_handler(app):
                 save_options(app.cfg)
                 if any(k in SYNC_KEYS for k in clean):
                     threading.Thread(target=app.sync_once, daemon=True).start()
-                if "test_until" in clean or "auto_home" in clean or "away_seconds" in clean:
+                if "test_until" in clean or "force_home_until" in clean or "auto_home" in clean or "away_seconds" in clean:
                     threading.Thread(target=app.presence_once, daemon=True).start()
                 log.info("Settings changed from the admin page: %s", ", ".join(sorted(clean)))
                 return self.reply(200, b"{}")
@@ -1506,6 +1721,7 @@ def make_handler(app):
                     if "enabled" in body:
                         app.tokens.set_enabled(ident, bool(body["enabled"]))
                     if "watch" in body:  # whether the debug phones are told when this phone comes or goes
+                        log.info("Notify-about-%s set to %s by %s", ident[-4:], bool(body["watch"]), self.client_address[0])
                         app.tokens.set_field(ident, "watch", bool(body["watch"]))
                     if "alias" in body:
                         app.tokens.set_field(ident, "alias", str(body["alias"]).strip()[:30])
@@ -1524,7 +1740,7 @@ def make_handler(app):
             if self.path == "/test":
                 app.last_alert = 0
                 app.on_event("motion")
-                return self.reply(200, b"{}")
+                return self.reply(200, json.dumps({"sent": not app.cfg.get("home_mode")}).encode())  # with someone at home nothing is sent
             self.send_error(404)
 
     return Handler
